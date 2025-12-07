@@ -11,9 +11,9 @@ export default function ProductDetail() {
   const params = useLocalSearchParams();
   const router = useRouter();
   const { addToCart } = useCart();
-  
+
   const [showToast, setShowToast] = useState(false);
-  const [isPlated, setIsPlated] = useState(false); 
+  const [isPlated, setIsPlated] = useState(false);
 
   const product = {
     id: params.id,
@@ -27,51 +27,63 @@ export default function ProductDetail() {
     ingredients: params.ingredients
   };
 
+  const stockQty = params.stockQty ? Number(params.stockQty) : null;
+  const isOutOfStock = stockQty !== null && stockQty <= 0;
+
   const currentImage = isPlated ? product.imgPlated : product.imgPackaged;
 
   const handleOrder = () => {
+    if (isOutOfStock) return;
+
     // 1. Titreşim
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    
+
     // 2. Sepete Ekle
     addToCart({ ...product, img: currentImage });
-    
+
     // 3. Bildirimi Göster
     setShowToast(true);
 
     // 4. OTOMATİK KAPATMA (1.2 Saniye Sonra)
     setTimeout(() => {
-        setShowToast(false);
-        router.back(); // <--- İŞTE BU SATIR SAYFAYI KAPATIR VE LİSTEYE DÖNER
+      setShowToast(false);
+      router.back(); // <--- İŞTE BU SATIR SAYFAYI KAPATIR VE LİSTEYE DÖNER
     }, 1200);
   };
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor="#F7F9F4" />
-      <ScrollView contentContainerStyle={{paddingBottom: 120}} showsVerticalScrollIndicator={false}>
-        
+      <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+
         <View style={styles.imageContainer}>
           <Image source={{ uri: currentImage as string }} style={styles.image} />
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><ArrowLeft size={24} color="#132A13" /></TouchableOpacity>
           <View style={styles.toggleWrapper}>
             <TouchableOpacity style={[styles.toggleBtn, !isPlated && styles.toggleBtnActive]} onPress={() => { setIsPlated(false); Haptics.selectionAsync(); }}>
-                <Package size={14} color={!isPlated ? "#fff" : "#666"} /><Text style={[styles.toggleText, !isPlated && styles.toggleTextActive]}>Kavanoz</Text>
+              <Package size={14} color={!isPlated ? "#fff" : "#666"} /><Text style={[styles.toggleText, !isPlated && styles.toggleTextActive]}>Kavanoz</Text>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.toggleBtn, isPlated && styles.toggleBtnActive]} onPress={() => { setIsPlated(true); Haptics.selectionAsync(); }}>
-                <Utensils size={14} color={isPlated ? "#fff" : "#666"} /><Text style={[styles.toggleText, isPlated && styles.toggleTextActive]}>Tabak</Text>
+              <Utensils size={14} color={isPlated ? "#fff" : "#666"} /><Text style={[styles.toggleText, isPlated && styles.toggleTextActive]}>Tabak</Text>
             </TouchableOpacity>
           </View>
         </View>
 
         <View style={styles.content}>
           <View style={styles.headerRow}>
-            <Text style={styles.title}>{product.name}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.title}>{product.name}</Text>
+              {stockQty !== null && (
+                <Text style={{ color: stockQty < 3 ? '#E63946' : '#4F772D', fontWeight: 'bold', fontSize: 14, marginTop: 4 }}>
+                  {stockQty === 0 ? "Tükendi" : `${stockQty} Adet Kaldı`}
+                </Text>
+              )}
+            </View>
             <Text style={styles.price}>₺{product.price}</Text>
           </View>
           <View style={styles.statsRow}>
-             <View style={styles.statBadge}><Text style={styles.statText}>🔥 {product.kcal} kcal</Text></View>
-             <View style={[styles.statBadge, {backgroundColor: '#E3F2FD'}]}><Text style={[styles.statText, {color: '#1565C0'}]}>⚡ {product.cat}</Text></View>
+            <View style={styles.statBadge}><Text style={styles.statText}>🔥 {product.kcal} kcal</Text></View>
+            <View style={[styles.statBadge, { backgroundColor: '#E3F2FD' }]}><Text style={[styles.statText, { color: '#1565C0' }]}>⚡ {product.cat}</Text></View>
           </View>
           <View style={styles.divider} />
           <View style={styles.sectionHeader}><ChefHat size={18} color="#4F772D" /><Text style={styles.sectionTitle}>İçindekiler</Text></View>
@@ -81,21 +93,27 @@ export default function ProductDetail() {
 
       {/* TOAST BİLDİRİMİ */}
       {showToast && (
-          <View style={styles.toastContainer}>
-              <View style={styles.toast}>
-                  <CheckCircle size={24} color="#fff" />
-                  <View>
-                      <Text style={styles.toastTitle}>Sepete Eklendi</Text>
-                      <Text style={styles.toastSub}>Menüye dönülüyor...</Text>
-                  </View>
-              </View>
+        <View style={styles.toastContainer}>
+          <View style={styles.toast}>
+            <CheckCircle size={24} color="#fff" />
+            <View>
+              <Text style={styles.toastTitle}>Sepete Eklendi</Text>
+              <Text style={styles.toastSub}>Menüye dönülüyor...</Text>
+            </View>
           </View>
+        </View>
       )}
 
       <View style={styles.footer}>
-        <TouchableOpacity style={styles.buyBtn} activeOpacity={0.8} onPress={handleOrder}>
+        <TouchableOpacity
+          style={[styles.buyBtn, isOutOfStock && { backgroundColor: '#ccc', shadowOpacity: 0 }]}
+          activeOpacity={isOutOfStock ? 1 : 0.8}
+          onPress={handleOrder}
+        >
           <ShoppingBag size={20} color="#fff" />
-          <Text style={styles.buyText}>Sepete Ekle • ₺{product.price}</Text>
+          <Text style={styles.buyText}>
+            {isOutOfStock ? "Tükendi 😔" : `Sepete Ekle • ₺${product.price}`}
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -123,8 +141,8 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
   sectionTitle: { fontSize: 18, fontWeight: 'bold', color: '#132A13' },
   desc: { fontSize: 15, color: '#666', lineHeight: 24 },
-  footer: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 30, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#f0f0f0', shadowColor: "#000", shadowOffset: {width: 0, height: -5}, shadowOpacity: 0.05, shadowRadius: 10, elevation: 10 },
-  buyBtn: { backgroundColor: '#4F772D', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 18, borderRadius: 20, gap: 10, shadowColor: "#4F772D", shadowOpacity: 0.3, shadowOffset: {width: 0, height: 5}, elevation: 5 },
+  footer: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: 20, paddingBottom: 30, backgroundColor: '#fff', borderTopWidth: 1, borderTopColor: '#f0f0f0', shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.05, shadowRadius: 10, elevation: 10 },
+  buyBtn: { backgroundColor: '#4F772D', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 18, borderRadius: 20, gap: 10, shadowColor: "#4F772D", shadowOpacity: 0.3, shadowOffset: { width: 0, height: 5 }, elevation: 5 },
   buyText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
   toastContainer: { position: 'absolute', bottom: 110, left: 20, right: 20, alignItems: 'center', zIndex: 999 },
   toast: { backgroundColor: '#132A13', borderRadius: 16, padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12, shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 10, elevation: 10, width: '100%' },
