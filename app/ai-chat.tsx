@@ -24,8 +24,8 @@ export default function AIChatScreen() {
         setLoading(true);
 
         try {
-            // YENİ API KEY'İ BURAYA YAPIŞTIR:
-            const API_KEY = "AIzaSyAqXbFQY6G7OF7P3niTVh9GHHtgfq1mkUA";
+            // API KEY'i güvenli şekilde .env dosyasından alıyoruz
+            const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
 
 
             const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${API_KEY}`, {

@@ -9,12 +9,12 @@ import { getFirestore } from 'firebase/firestore';
 const { getReactNativePersistence } = FirebaseAuth as any;
 
 const firebaseConfig = {
-    apiKey: "AIzaSyAxOqxvqD72VOqCKKl-dH2I-VkUhJonslA",
-    authDomain: "beecup-5ad27.firebaseapp.com",
-    projectId: "beecup-5ad27",
-    storageBucket: "beecup-5ad27.firebasestorage.app",
-    messagingSenderId: "586223080700",
-    appId: "1:586223080700:web:c72de78fefe5e884d6b379"
+    apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+    authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+    projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+    storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
+    messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+    appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID
 };
 
 let app: any;
