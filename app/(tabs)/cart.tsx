@@ -5,6 +5,15 @@ import { FlatList, Image, StatusBar, StyleSheet, Text, TouchableOpacity, View } 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCart } from '../../context/CartContext'; // DİKKAT: Yolu düzelttik (../ yerine ../../)
 
+// Resim URL'lerini düzelten yardımcı fonksiyon
+const resolveImageUrl = (path: string) => {
+  if (!path) return "https://placehold.co/150x150?text=No+Image";
+  if (path.startsWith('http')) return path;
+  // Web sitesinin adresi (Resimler buradan çekilecek)
+  const BASE_URL = "https://beecup-main.vercel.app";
+  return `${BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+};
+
 export default function CartScreen() {
   const { cart, removeFromCart, totalAmount } = useCart();
   const router = useRouter();
@@ -37,7 +46,7 @@ export default function CartScreen() {
         contentContainerStyle={{ padding: 20 }}
         renderItem={({ item }) => (
           <View style={styles.item}>
-            <Image source={{ uri: item.img }} style={styles.image} />
+            <Image source={{ uri: resolveImageUrl(item.img) }} style={styles.image} />
             <View style={styles.info}>
               <Text style={styles.name}>{item.name}</Text>
               <Text style={styles.price}>₺{item.price}</Text>

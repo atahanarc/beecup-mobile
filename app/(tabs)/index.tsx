@@ -105,6 +105,15 @@ const HomeHeader = ({ currentLocation, router, searchQuery, setSearchQuery, acti
   );
 }
 
+// Resim URL'lerini düzelten yardımcı fonksiyon
+const resolveImageUrl = (path: string) => {
+  if (!path) return "https://placehold.co/150x150?text=No+Image";
+  if (path.startsWith('http')) return path;
+  // Web sitesinin adresi (Resimler buradan çekilecek)
+  const BASE_URL = "https://beecup-main.vercel.app";
+  return `${BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+};
+
 export default function HomeScreen() {
   const router = useRouter();
   const params = useLocalSearchParams(); // Params are strings or arrays of strings
@@ -228,7 +237,11 @@ export default function HomeScreen() {
         });
       }}>
         <View style={styles.imageWrapper}>
-          <Image source={{ uri: item.imgPackaged }} style={styles.image} />
+          <Image
+            source={{ uri: resolveImageUrl(item.imgPackaged) }}
+            style={styles.image}
+            resizeMode="cover"
+          />
           {stockQty !== null && (
             <View style={{ position: 'absolute', top: 10, left: 10, backgroundColor: '#132A13', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
               <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>{stockQty} Kalan</Text>
