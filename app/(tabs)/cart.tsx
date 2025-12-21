@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { CreditCard, Trash2 } from 'lucide-react-native';
 import React from 'react';
-import { FlatList, Image, SafeAreaView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, Image, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useCart } from '../../context/CartContext'; // DİKKAT: Yolu düzelttik (../ yerine ../../)
 
 export default function CartScreen() {
@@ -17,7 +18,7 @@ export default function CartScreen() {
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyText}>Sepetin şu an boş 😔</Text>
         <TouchableOpacity onPress={() => router.push("/(tabs)")} style={styles.backBtn}>
-            <Text style={styles.backText}>Lezzetleri Keşfet</Text>
+          <Text style={styles.backText}>Lezzetleri Keşfet</Text>
         </TouchableOpacity>
       </View>
     );
@@ -27,13 +28,13 @@ export default function CartScreen() {
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" />
       <View style={styles.header}>
-          <Text style={styles.headerTitle}>Sepetim</Text>
+        <Text style={styles.headerTitle}>Sepetim</Text>
       </View>
-      
+
       <FlatList
         data={cart}
         keyExtractor={item => item.cartId}
-        contentContainerStyle={{padding: 20}}
+        contentContainerStyle={{ padding: 20 }}
         renderItem={({ item }) => (
           <View style={styles.item}>
             <Image source={{ uri: item.img }} style={styles.image} />
@@ -50,12 +51,12 @@ export default function CartScreen() {
 
       <View style={styles.footer}>
         <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>Toplam Tutar:</Text>
-            <Text style={styles.totalPrice}>₺{totalAmount}</Text>
+          <Text style={styles.totalLabel}>Toplam Tutar:</Text>
+          <Text style={styles.totalPrice}>₺{totalAmount}</Text>
         </View>
         <TouchableOpacity style={styles.checkoutBtn} onPress={handleCheckout}>
-            <Text style={styles.btnText}>Sepeti Onayla & Öde</Text>
-            <CreditCard size={20} color="#fff" />
+          <Text style={styles.btnText}>Sepeti Onayla & Öde</Text>
+          <CreditCard size={20} color="#fff" />
         </TouchableOpacity>
       </View>
     </SafeAreaView>

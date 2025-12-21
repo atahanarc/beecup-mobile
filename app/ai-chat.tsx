@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Send, Sparkles } from 'lucide-react-native';
 import React, { useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 // Mock Initial Data
 const INITIAL_MESSAGES = [
@@ -25,6 +26,7 @@ export default function AIChatScreen() {
 
         try {
             // API KEY'i güvenli şekilde .env dosyasından alıyoruz
+            // API KEY'i hardcode olarak girdik (Debug için)
             const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
 
 
@@ -107,7 +109,7 @@ export default function AIChatScreen() {
             <KeyboardAvoidingView
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                 style={{ flex: 1 }}
-                keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+                keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
             >
                 <FlatList
                     ref={flatListRef}

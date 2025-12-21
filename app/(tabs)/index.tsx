@@ -3,7 +3,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { Apple, Bell, ChevronDown, Coffee, Salad, Sandwich, Search, Sparkles, Star, Utensils, XCircle } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Dimensions, FlatList, Image, ImageBackground, KeyboardAvoidingView, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Dimensions, FlatList, Image, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { db } from '../../firebase'; // Merkezi config
 
 const { width } = Dimensions.get('window');
@@ -17,8 +18,6 @@ const CATEGORIES = [
   { id: "Atıştırmalık", label: "Atıştırmalık", Icon: Apple },
   { id: "İçecek", label: "İçecek", Icon: Coffee },
 ];
-
-
 
 const HomeHeader = ({ currentLocation, router, searchQuery, setSearchQuery, activeCat, setActiveCat, isLocationSelected, resetLocation, onSearchFocus, setSearchBarY }: any) => {
   return (
@@ -40,8 +39,6 @@ const HomeHeader = ({ currentLocation, router, searchQuery, setSearchQuery, acti
           </View>
           <TouchableOpacity style={styles.bellBtn}><Bell size={20} color="#132A13" /><View style={styles.bellDot} /></TouchableOpacity>
         </View>
-
-
 
         {!isLocationSelected && (
           <View style={styles.bannerContainer}>
@@ -70,8 +67,6 @@ const HomeHeader = ({ currentLocation, router, searchQuery, setSearchQuery, acti
             </View>
           </View>
         )}
-
-
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catList}>
           {CATEGORIES.map((cat) => {
@@ -211,7 +206,9 @@ export default function HomeScreen() {
       }
     }
     setFilteredProducts(result);
-  }, [activeCat, products, searchQuery, locationInventory]); const resetLocation = () => {
+  }, [activeCat, products, searchQuery, locationInventory]);
+
+  const resetLocation = () => {
     router.replace("/(tabs)"); // Parametreleri temizle
     setLocationInventory(null);
   };

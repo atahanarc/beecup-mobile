@@ -17,6 +17,11 @@ const firebaseConfig = {
     appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID
 };
 
+
+
+
+
+
 let app: any;
 let auth: any;
 let db: any;

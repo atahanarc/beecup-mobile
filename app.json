@@ -1,6 +1,33 @@
 {
-  "plugins": [
-    "expo-router",
-    "expo-web-browser"
-  ]
+  "expo": {
+    "name": "beecup-mobile",
+    "slug": "beecup-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png.png",
+    "scheme": "beecup",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/images/splash-custom.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F6F2E6"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.beecup.mobile"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive-icon.png.png",
+        "backgroundColor": "#ffffff"
+      },
+      "package": "com.beecup.mobile"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-web-browser",
+      "expo-localization",
+      "expo-apple-authentication"
+    ]
+  }
 }

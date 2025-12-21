@@ -1,12 +1,16 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { LinearGradient } from 'expo-linear-gradient';
+
 import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
-import { AlertCircle, ChevronRight, CreditCard, FileText, History, Instagram, Leaf, Lock, LogOut, Mail, PackageCheck, Plus, QrCode, Recycle, Smartphone, User, Wallet, X } from 'lucide-react-native';
+import { AlertCircle, CreditCard, FileText, History, Instagram, Leaf, Lock, LogOut, Mail, PackageCheck, Plus, QrCode, Recycle, Smartphone, User, Wallet, X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Linking, Modal, Platform, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../../firebase'; // Merkezi config
+
+
 
 const LEGAL_TEXTS: any = {
   kvkk: { title: "KVKK Aydınlatma Metni", content: "Kişisel verileriniz..." },
@@ -21,6 +25,7 @@ export default function ProfileScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+
   const [authLoading, setAuthLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -85,14 +90,21 @@ export default function ProfileScreen() {
               <View style={styles.inputContainer}><Lock size={20} color="#999" /><TextInput placeholder="Şifreniz" placeholderTextColor="#aaa" style={styles.input} secureTextEntry value={password} onChangeText={setPassword} /></View>
               <TouchableOpacity style={styles.authBtn} onPress={isLoginMode ? handleLogin : handleRegister} disabled={authLoading}>{authLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.authBtnText}>{isLoginMode ? "Giriş Yap" : "Kayıt Ol"}</Text>}</TouchableOpacity>
               <View style={styles.dividerContainer}><View style={styles.line} /><Text style={styles.orText}>veya</Text><View style={styles.line} /></View>
-              <TouchableOpacity style={styles.googleBtn} onPress={() => Alert.alert("Bilgi", "Google servisi bakımda.")}><Image source={{ uri: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/768px-Google_%22G%22_logo.svg.png" }} style={{ width: 20, height: 20 }} /><Text style={styles.googleBtnText}>Google ile Devam Et</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.googleBtn} onPress={() => Alert.alert("Google", "Bu özellik yakında eklenecek! 🚀")} disabled={false}>
+                <Image source={{ uri: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/768px-Google_%22G%22_logo.svg.png" }} style={{ width: 20, height: 20 }} />
+                <Text style={styles.googleBtnText}>Google ile Devam Et</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.googleBtn, { marginTop: 10, backgroundColor: '#000', borderColor: '#000' }]} onPress={() => Alert.alert("Apple", "Bu özellik bakım aşamasındadır. 🍏")}>
+                <Image source={{ uri: "https://upload.wikimedia.org/wikipedia/commons/3/31/Apple_logo_white.svg" }} style={{ width: 16, height: 20 }} resizeMode="contain" />
+                <Text style={[styles.googleBtnText, { color: '#fff' }]}>Apple ile Devam Et</Text>
+              </TouchableOpacity>
               <TouchableOpacity onPress={() => setIsLoginMode(!isLoginMode)} style={{ marginTop: 25, alignItems: 'center' }}><Text style={{ color: '#666' }}>{isLoginMode ? "Henüz hesabın yok mu? Kayıt Ol" : "Zaten üye misin? Giriş Yap"}</Text></TouchableOpacity>
             </View>
             {!isLoginMode && <TouchableOpacity onPress={() => openLegal('kvkk')} style={{ marginTop: 20 }}><Text style={{ textAlign: 'center', color: '#999', fontSize: 11 }}>Kayıt olarak <Text style={{ textDecorationLine: 'underline' }}>KVKK ve Şartları</Text> kabul etmiş sayılırsınız.</Text></TouchableOpacity>}
           </ScrollView>
         </KeyboardAvoidingView>
         <Modal visible={legalModalVisible} animationType="fade" transparent={true}><View style={styles.modalOverlay}><View style={styles.modalContent}><View style={styles.modalHeader}><Text style={styles.modalTitle}>{LEGAL_TEXTS[activeLegalType]?.title}</Text><TouchableOpacity onPress={() => setLegalModalVisible(false)}><X size={24} color="#000" /></TouchableOpacity></View><ScrollView style={{ maxHeight: 300 }}><Text style={styles.modalText}>{LEGAL_TEXTS[activeLegalType]?.content}</Text></ScrollView></View></View></Modal>
-      </SafeAreaView>
+      </SafeAreaView >
     );
   }
 
@@ -100,7 +112,7 @@ export default function ProfileScreen() {
     <TouchableOpacity style={styles.menuRow} onPress={onPress}>
       <View style={styles.menuIconObj}>{icon}</View>
       <View style={styles.menuTextContainer}><Text style={[styles.menuTitle, { color: color }]}>{title}</Text>{sub && <Text style={styles.menuSub}>{sub}</Text>}</View>
-      <ChevronRight size={20} color="#ccc" />
+      {/* <ChevronRight size={20} color="#ccc" /> */}
     </TouchableOpacity>
   );
 
