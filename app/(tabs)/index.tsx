@@ -1,9 +1,10 @@
+import { Image } from 'expo-image'; // Optimized Image
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { Apple, Bell, ChevronDown, Coffee, Salad, Sandwich, Search, Sparkles, Star, Utensils, XCircle } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Dimensions, FlatList, Image, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Dimensions, FlatList, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { db } from '../../firebase'; // Merkezi config
 
@@ -111,7 +112,9 @@ const resolveImageUrl = (path: string) => {
   if (path.startsWith('http')) return path;
   // Web sitesinin adresi (Resimler buradan çekilecek)
   const BASE_URL = "https://beecup-main.vercel.app";
-  return `${BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+  const finalUrl = `${BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+  console.log(`[ImageDebug] Input: ${path} -> Output: ${finalUrl}`);
+  return finalUrl;
 };
 
 export default function HomeScreen() {
@@ -240,7 +243,8 @@ export default function HomeScreen() {
           <Image
             source={{ uri: resolveImageUrl(item.imgPackaged) }}
             style={styles.image}
-            resizeMode="cover"
+            contentFit="cover"
+            transition={500}
           />
           {stockQty !== null && (
             <View style={{ position: 'absolute', top: 10, left: 10, backgroundColor: '#132A13', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
