@@ -22,6 +22,8 @@ const firebaseConfig = {
 
 
 
+
+
 let app: any;
 let auth: any;
 let db: any;

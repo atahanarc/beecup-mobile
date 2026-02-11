@@ -1,262 +1,666 @@
+// import DateTimePicker from '@react-native-community/datetimepicker';
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { LinearGradient } from 'expo-linear-gradient';
-
 import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
-import { AlertCircle, CreditCard, FileText, History, Instagram, Leaf, Lock, LogOut, Mail, PackageCheck, Plus, QrCode, Recycle, Smartphone, User, Wallet, X } from 'lucide-react-native';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import {
+  AlertCircle,
+  ArrowDownRight, ArrowUpRight,
+  Calendar,
+  CheckCircle,
+  ChevronRight,
+  Eye, EyeOff,
+  FileText,
+  Lock,
+  LogOut, Mail,
+  Smartphone as PhoneIcon,
+  Recycle,
+  Settings,
+  User, Wallet, X
+} from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Linking, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import QRCode from 'react-native-qrcode-svg';
+import {
+  ActivityIndicator, Alert,
+  KeyboardAvoidingView,
+  Modal, Platform,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text, TextInput, TouchableOpacity, View
+} from 'react-native';
+import { LocaleConfig, Calendar as RNCalendar } from 'react-native-calendars';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { auth, db } from '../../firebase'; // Merkezi config
+import { auth, db } from '../../firebase';
+
+// --- Locale Config ---
+LocaleConfig.locales['tr'] = {
+  monthNames: ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'],
+  monthNamesShort: ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'],
+  dayNames: ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'],
+  dayNamesShort: ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'],
+  today: 'Bugün'
+};
+LocaleConfig.defaultLocale = 'tr';
 
 
-
+// --- Constants & Types ---
 const LEGAL_TEXTS: any = {
-  kvkk: { title: "KVKK Aydınlatma Metni", content: "Kişisel verileriniz..." },
-  privacy: { title: "Gizlilik Politikası", content: "Verileriniz güvendedir..." },
-  terms: { title: "Kullanım Koşulları", content: "Hizmet şartları..." }
+  kvkk: { title: "KVKK Aydınlatma Metni", content: "Kişisel verileriniz 6698 sayılı kanun kapsamında..." },
+  privacy: { title: "Gizlilik Politikası", content: "Verileriniz SSL sertifikası ile korunmaktadır..." },
+  terms: { title: "Kullanım Koşulları", content: "BeeCup hizmetlerini kullanarak..." }
 };
 
+type AuthMode = 'LOGIN' | 'REGISTER' | 'FORGOT_PASSWORD';
+
+// --- Helper Components ---
+
+const CustomInput = ({
+  icon, placeholder, value, onChangeText, secureTextEntry, isPassword, togglePass, showPass, keyboardType
+}: any) => (
+  <View style={styles.inputContainer}>
+    {icon}
+    <TextInput
+      placeholder={placeholder}
+      placeholderTextColor="#aaa"
+      style={styles.input}
+      value={value}
+      onChangeText={onChangeText}
+      secureTextEntry={secureTextEntry}
+      keyboardType={keyboardType || 'default'}
+      autoCapitalize="none"
+    />
+    {isPassword && (
+      <TouchableOpacity onPress={togglePass}>
+        {showPass ? <EyeOff size={20} color="#999" /> : <Eye size={20} color="#999" />}
+      </TouchableOpacity>
+    )}
+  </View>
+);
+
+const PasswordRule = ({ label, passed }: { label: string, passed: boolean }) => (
+  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+    <CheckCircle size={14} color={passed ? "#4F772D" : "#ddd"} />
+    <Text style={{ marginLeft: 6, color: passed ? "#4F772D" : "#999", fontSize: 12 }}>{label}</Text>
+  </View>
+);
+
+// --- Main Screen ---
+
+// ... imports
+import { useLocalSearchParams } from 'expo-router';
+
+// ...
+
 export default function ProfileScreen() {
+  const params = useLocalSearchParams(); // Params access
   const [user, setUser] = useState<any>(null);
+  const [userData, setUserData] = useState<any>(null); // Firestore Data
   const [loading, setLoading] = useState(true);
-  const [isLoginMode, setIsLoginMode] = useState(true);
+
+  // Auth State
+  const [authMode, setAuthMode] = useState<AuthMode>('LOGIN');
+
+  // Handle params mode
+  useEffect(() => {
+    if (params.mode === 'login') {
+      setAuthMode('LOGIN');
+    } else if (params.mode === 'register') {
+      setAuthMode('REGISTER');
+    }
+  }, [params.mode]);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
+  const [fullName, setFullName] = useState(''); // Şimdi ad soyad birleşik alıyoruz basitleştirmek için veya ayırabiliriz
+  const [phone, setPhone] = useState('');
+  const [birthDate, setBirthDate] = useState(new Date());
+  const [calendarVisible, setCalendarVisible] = useState(false);
 
+  const [showPassword, setShowPassword] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [legalModalVisible, setLegalModalVisible] = useState(false);
-  const [activeLegalType, setActiveLegalType] = useState('kvkk');
-  const [recycleModalVisible, setRecycleModalVisible] = useState(false);
-  const [cardsModalVisible, setCardsModalVisible] = useState(false);
-  const [howItWorksVisible, setHowItWorksVisible] = useState(false);
+  // Agreements
+  const [agreeTerms, setAgreeTerms] = useState(false);
+  const [agreeKvkk, setAgreeKvkk] = useState(false);
+  const [allowSms, setAllowSms] = useState(false);
+  const [allowEmail, setAllowEmail] = useState(false);
 
+  // Modals
+  const [activeModal, setActiveModal] = useState<string | null>(null); // 'recycle', 'cards', 'legal' ...
   const [recycleMode, setRecycleMode] = useState<'scan' | 'show'>('scan');
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
 
+  // Edit Profile State
+  const [editFullName, setEditFullName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [updateLoading, setUpdateLoading] = useState(false);
+
+  // Activity State (Dummy Data for now)
+  const [transactions, setTransactions] = useState([
+    { id: '1', title: 'Bakiye Yükleme', date: '10 Şub 2026', amount: '+50.00', type: 'credit' },
+    { id: '2', title: 'Kahve Siparişi', date: '08 Şub 2026', amount: '-75.00', type: 'debit' },
+    { id: '3', title: 'Kavanoz İade', date: '05 Şub 2026', amount: '+10.00', type: 'credit' },
+  ]);
+
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
+      if (currentUser) {
+        // Fetch extra user data
+        const docRef = doc(db, "users", currentUser.uid);
+        const docSnap = await getDoc(docRef);
+        if (docSnap.exists()) setUserData(docSnap.data());
+        else setUserData({ balance: 0, points: 0 });
+      }
       setLoading(false);
     });
     return unsubscribe;
   }, []);
 
-  useEffect(() => { setErrorMsg(null); }, [email, password, isLoginMode]);
+  // --- Password Validation Logic ---
+  const isMinLength = password.length >= 8;
+  const hasUpper = /[A-Z]/.test(password);
+  const hasLower = /[a-z]/.test(password);
+  const hasNumber = /[0-9]/.test(password);
+  const isPasswordValid = isMinLength && hasUpper && hasLower && hasNumber;
+
+  // --- Actions ---
+
+  const handleShare = async () => {
+    try {
+      await Share.share({
+        message: 'BeeCup ile doğayı koru, kahveni kap! Hemen indir: https://beecup.app',
+      });
+    } catch (error: any) {
+      console.log(error.message);
+    }
+  };
+
+
+
+  const handleUpdateProfile = async () => {
+    if (!user) return;
+    setUpdateLoading(true);
+    try {
+      await updateProfile(user, { displayName: editFullName });
+      await setDoc(doc(db, "users", user.uid), { fullName: editFullName, phone: editPhone }, { merge: true });
+      setUser({ ...user, displayName: editFullName }); // Local update
+      setActiveModal(null);
+      Alert.alert('Başarılı', 'Profil bilgileriniz güncellendi.');
+    } catch (e: any) {
+      Alert.alert('Hata', e.message);
+    } finally {
+      setUpdateLoading(false);
+    }
+  };
+
+  const openEditProfile = () => {
+    setEditFullName(user?.displayName || '');
+    setEditPhone(userData?.phone || '');
+    setActiveModal('settings');
+  };
 
   const handleLogin = async () => {
-    if (!email || !password) return setErrorMsg("Lütfen bilgileri girin.");
+    if (!email || !password) return setErrorMsg("Lütfen tüm alanları doldurun.");
     setAuthLoading(true);
-    try { await signInWithEmailAndPassword(auth, email, password); }
-    catch (error: any) { setErrorMsg("Giriş başarısız."); }
-    finally { setAuthLoading(false); }
+    setErrorMsg(null);
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (error: any) {
+      setErrorMsg("Giriş yapılamadı. Bilgilerinizi kontrol edin.");
+    } finally {
+      setAuthLoading(false);
+    }
   };
 
   const handleRegister = async () => {
-    if (!email || !password || !fullName) return setErrorMsg("Tüm alanları doldurun.");
+    if (!email || !password || !fullName || !phone) return setErrorMsg("Lütfen zorunlu alanları doldurun.");
+    if (!isPasswordValid) return setErrorMsg("Şifreniz kurallara uymuyor.");
+    if (!agreeTerms || !agreeKvkk) return setErrorMsg("Üyelik sözleşmelerini kabul etmelisiniz.");
+
     setAuthLoading(true);
+    setErrorMsg(null);
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(userCredential.user, { displayName: fullName });
-      await setDoc(doc(db, "users", userCredential.user.uid), { fullName, email, points: 50, balance: 0 });
+
+      // Save extended profile
+      await setDoc(doc(db, "users", userCredential.user.uid), {
+        fullName,
+        email,
+        phone,
+        birthDate: birthDate.toISOString(),
+        allowSms,
+        allowEmail,
+        points: 50, // Hoşgeldin puanı
+        balance: 0,
+        createdAt: new Date().toISOString()
+      });
+
       setUser({ ...userCredential.user, displayName: fullName });
-    } catch (error: any) { setErrorMsg(error.message); }
-    finally { setAuthLoading(false); }
+    } catch (error: any) {
+      setErrorMsg(error.message);
+    } finally {
+      setAuthLoading(false);
+    }
   };
 
-  const handleLogout = async () => { try { await signOut(auth); setEmail(''); setPassword(''); setFullName(''); } catch (e) { console.error(e); } };
-  const handleRecycleScan = ({ data }: { data: string }) => { setScanned(true); Alert.alert("Harika! ♻️", "Kutu açıldı. +50 Puan!", [{ text: "Tamam", onPress: () => setRecycleModalVisible(false) }]); };
-  const openLegal = (type: string) => { setActiveLegalType(type); setLegalModalVisible(true); };
-  const openInstagram = () => { Linking.openURL('https://www.instagram.com/beecupco/'); };
+  const handleLogout = async () => {
+    try { await signOut(auth); setUser(null); setUserData(null); } catch (e) { }
+  };
 
-  if (loading) return <View style={styles.center}><ActivityIndicator size="large" color="#4F772D" /></View>;
+  // --- Views ---
 
-  if (!user) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-          <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24 }} keyboardShouldPersistTaps="handled">
-            <Text style={styles.authLogo}>BeeCup.</Text>
-            <Text style={styles.authSub}>{isLoginMode ? "Lezzetli dünyaya giriş yap 👋" : "Hemen üye ol, puanları topla 🚀"}</Text>
-            {errorMsg && <View style={styles.errorBox}><AlertCircle size={20} color="#C62828" /><Text style={styles.errorText}>{errorMsg}</Text></View>}
-            <View style={styles.form}>
-              {!isLoginMode && <View style={styles.inputContainer}><User size={20} color="#999" /><TextInput placeholder="Adın Soyadın" placeholderTextColor="#aaa" style={styles.input} value={fullName} onChangeText={setFullName} /></View>}
-              <View style={styles.inputContainer}><Mail size={20} color="#999" /><TextInput placeholder="ornek@mail.com" placeholderTextColor="#aaa" style={styles.input} autoCapitalize="none" value={email} onChangeText={setEmail} /></View>
-              <View style={styles.inputContainer}><Lock size={20} color="#999" /><TextInput placeholder="Şifreniz" placeholderTextColor="#aaa" style={styles.input} secureTextEntry value={password} onChangeText={setPassword} /></View>
-              <TouchableOpacity style={styles.authBtn} onPress={isLoginMode ? handleLogin : handleRegister} disabled={authLoading}>{authLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.authBtnText}>{isLoginMode ? "Giriş Yap" : "Kayıt Ol"}</Text>}</TouchableOpacity>
-              <View style={styles.dividerContainer}><View style={styles.line} /><Text style={styles.orText}>veya</Text><View style={styles.line} /></View>
-              <TouchableOpacity style={styles.googleBtn} onPress={() => Alert.alert("Google", "Bu özellik yakında eklenecek! 🚀")} disabled={false}>
-                <Image source={{ uri: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/768px-Google_%22G%22_logo.svg.png" }} style={{ width: 20, height: 20 }} />
-                <Text style={styles.googleBtnText}>Google ile Devam Et</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.googleBtn, { marginTop: 10, backgroundColor: '#000', borderColor: '#000' }]} onPress={() => Alert.alert("Apple", "Bu özellik bakım aşamasındadır. 🍏")}>
-                <Image source={{ uri: "https://upload.wikimedia.org/wikipedia/commons/3/31/Apple_logo_white.svg" }} style={{ width: 16, height: 20 }} resizeMode="contain" />
-                <Text style={[styles.googleBtnText, { color: '#fff' }]}>Apple ile Devam Et</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setIsLoginMode(!isLoginMode)} style={{ marginTop: 25, alignItems: 'center' }}><Text style={{ color: '#666' }}>{isLoginMode ? "Henüz hesabın yok mu? Kayıt Ol" : "Zaten üye misin? Giriş Yap"}</Text></TouchableOpacity>
-            </View>
-            {!isLoginMode && <TouchableOpacity onPress={() => openLegal('kvkk')} style={{ marginTop: 20 }}><Text style={{ textAlign: 'center', color: '#999', fontSize: 11 }}>Kayıt olarak <Text style={{ textDecorationLine: 'underline' }}>KVKK ve Şartları</Text> kabul etmiş sayılırsınız.</Text></TouchableOpacity>}
-          </ScrollView>
-        </KeyboardAvoidingView>
-        <Modal visible={legalModalVisible} animationType="fade" transparent={true}><View style={styles.modalOverlay}><View style={styles.modalContent}><View style={styles.modalHeader}><Text style={styles.modalTitle}>{LEGAL_TEXTS[activeLegalType]?.title}</Text><TouchableOpacity onPress={() => setLegalModalVisible(false)}><X size={24} color="#000" /></TouchableOpacity></View><ScrollView style={{ maxHeight: 300 }}><Text style={styles.modalText}>{LEGAL_TEXTS[activeLegalType]?.content}</Text></ScrollView></View></View></Modal>
-      </SafeAreaView >
-    );
-  }
+  const renderAuthScreen = () => (
+    <ScrollView contentContainerStyle={styles.scrollAuth} showsVerticalScrollIndicator={false}>
+      <View style={{ alignItems: 'flex-start', marginBottom: 30, marginTop: 20 }}>
+        <Text style={styles.authTitle}>{authMode === 'LOGIN' ? 'Giriş Yap' : 'BeeCup\'a Katıl'}</Text>
+        <Text style={styles.authSub}>{authMode === 'LOGIN' ? 'Yıldız ayrıcalıklarından faydalanmak için giriş yap.' : 'Sağlıklı lezzetler ve ödüller dünyasına adım at.'}</Text>
+      </View>
 
-  const MenuRow = ({ icon, title, sub, color = "#132A13", onPress }: any) => (
-    <TouchableOpacity style={styles.menuRow} onPress={onPress}>
-      <View style={styles.menuIconObj}>{icon}</View>
-      <View style={styles.menuTextContainer}><Text style={[styles.menuTitle, { color: color }]}>{title}</Text>{sub && <Text style={styles.menuSub}>{sub}</Text>}</View>
-      {/* <ChevronRight size={20} color="#ccc" /> */}
-    </TouchableOpacity>
+      {errorMsg && (
+        <View style={styles.errorCard}>
+          <AlertCircle color="#D32F2F" size={20} />
+          <Text style={styles.errorText}>{errorMsg}</Text>
+        </View>
+      )}
+
+      {authMode === 'LOGIN' ? (
+        <View style={styles.formContainer}>
+          <CustomInput icon={<Mail size={20} color="#4F772D" />} placeholder="E-Posta Adresi" value={email} onChangeText={setEmail} keyboardType="email-address" />
+          <CustomInput
+            icon={<Lock size={20} color="#4F772D" />}
+            placeholder="Şifre"
+            value={password} onChangeText={setPassword}
+            secureTextEntry={!showPassword} isPassword togglePass={() => setShowPassword(!showPassword)} showPass={showPassword}
+          />
+          <TouchableOpacity style={{ alignSelf: 'flex-end', marginBottom: 10 }}>
+            <Text style={{ color: '#4F772D', fontWeight: '600', fontSize: 13 }}>Şifremi Unuttum?</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.primeBtn} onPress={handleLogin} disabled={authLoading}>
+            {authLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primeBtnText}>Giriş Yap</Text>}
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View style={styles.formContainer}>
+          <CustomInput icon={<User size={20} color="#4F772D" />} placeholder="Ad Soyad" value={fullName} onChangeText={setFullName} />
+          <CustomInput icon={<Mail size={20} color="#4F772D" />} placeholder="E-Posta" value={email} onChangeText={setEmail} keyboardType="email-address" />
+          <CustomInput icon={<PhoneIcon size={20} color="#4F772D" />} placeholder="Cep Telefonu (5XX...)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+
+          {/* Date Picker Trigger */}
+          <View style={styles.inputContainer}>
+            <Calendar size={20} color="#4F772D" />
+            <TouchableOpacity style={{ flex: 1, height: '100%', justifyContent: 'center' }} onPress={() => setCalendarVisible(true)}>
+              <Text style={[styles.input, { textAlignVertical: 'center', paddingTop: 0 }]}>
+                {birthDate.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <CustomInput
+            icon={<Lock size={20} color="#4F772D" />}
+            placeholder="Şifre Oluştur"
+            value={password} onChangeText={setPassword}
+            secureTextEntry={!showPassword} isPassword togglePass={() => setShowPassword(!showPassword)} showPass={showPassword}
+          />
+
+          <View style={styles.passwordRules}>
+            <PasswordRule label="En az 8 karakter" passed={isMinLength} />
+            <PasswordRule label="Büyük harf içerir" passed={hasUpper} />
+            <PasswordRule label="Küçük harf içerir" passed={hasLower} />
+            <PasswordRule label="Rakam içerir" passed={hasNumber} />
+          </View>
+
+          <View style={styles.checkboxContainer}>
+            <TouchableOpacity onPress={() => setAgreeTerms(!agreeTerms)} style={styles.checkboxRow}>
+              <View style={[styles.checkbox, agreeTerms && styles.checked]}>{agreeTerms && <CheckCircle size={14} color="#fff" />}</View>
+              <Text style={styles.checkboxLabel}><Text style={{ fontWeight: 'bold' }}>Kullanım Koşulları</Text>'nı okudum, onaylıyorum.</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setAgreeKvkk(!agreeKvkk)} style={styles.checkboxRow}>
+              <View style={[styles.checkbox, agreeKvkk && styles.checked]}>{agreeKvkk && <CheckCircle size={14} color="#fff" />}</View>
+              <Text style={styles.checkboxLabel}><Text style={{ fontWeight: 'bold' }}>Aydınlatma Metni</Text>'ni okudum, onaylıyorum.</Text>
+            </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity style={[styles.primeBtn, { backgroundColor: isPasswordValid ? '#132A13' : '#999' }]} onPress={handleRegister} disabled={authLoading || !isPasswordValid}>
+            {authLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primeBtnText}>Hemen Katıl</Text>}
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Toggle Mode */}
+      <View style={{ flex: 1 }} />
+      <TouchableOpacity style={styles.modeToggleBtn} onPress={() => setAuthMode(authMode === 'LOGIN' ? 'REGISTER' : 'LOGIN')}>
+        <Text style={{ color: '#666', fontSize: 14 }}>
+          {authMode === 'LOGIN' ? 'BeeCup hesabın yok mu? ' : 'Zaten hesabın var mı? '}
+          <Text style={{ fontWeight: 'bold', color: '#132A13' }}>{authMode === 'LOGIN' ? 'Hemen Katıl' : 'Giriş Yap'}</Text>
+        </Text>
+      </TouchableOpacity>
+    </ScrollView>
   );
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-
-        {/* ESKİ TEMİZ HEADER GERİ GELDİ */}
-        <View style={styles.header}>
-          <View style={styles.avatarContainer}><Text style={styles.avatarText}>{user.displayName?.charAt(0).toUpperCase()}</Text></View>
-          <View><Text style={styles.name}>Merhaba, {user.displayName}</Text><Text style={styles.email}>{user.email}</Text></View>
+  const renderDashboard = () => (
+    <ScrollView contentContainerStyle={styles.dashboardScroll} showsVerticalScrollIndicator={false}>
+      {/* Profile Header */}
+      <View style={styles.profileHeader}>
+        <View style={styles.avatarContainer}>
+          <Text style={styles.avatarText}>{user?.displayName?.charAt(0).toUpperCase() || 'U'}</Text>
         </View>
-
-        <LinearGradient colors={['#132A13', '#2D4A2D']} style={styles.impactCard}>
-          <View style={styles.impactRow}>
-            <View><View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 5 }}><Recycle size={16} color="#ECF39E" /><Text style={styles.impactLabel}>BeeCycle Etkisi</Text></View><Text style={styles.impactMain}>50 Bal Puan</Text></View>
-            <View style={{ alignItems: 'flex-end' }}><Text style={styles.impactStat}>1 İade</Text><Text style={styles.impactSub}>= 20g Plastik Kurtarıldı</Text></View>
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          <Text style={styles.profileName}>{user?.displayName || 'BeeCup Üyesi'}</Text>
+          <Text style={styles.profileEmail}>{user?.email}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+            <Text style={{ fontSize: 13, color: '#4F772D', fontWeight: 'bold' }}>{userData?.points || 0} Yıldız</Text>
+            <Text style={{ fontSize: 13, color: '#ccc', marginHorizontal: 5 }}>|</Text>
+            <Text style={{ fontSize: 13, color: '#333' }}>₺{userData?.balance?.toFixed(2) || '0.00'}</Text>
           </View>
-          <TouchableOpacity style={styles.recycleBtn} onPress={() => { setRecycleModalVisible(true); requestPermission(); setScanned(false); }}><Recycle size={18} color="#132A13" /><Text style={styles.recycleBtnText}>Kavanoz İade Et & Kazan</Text></TouchableOpacity>
-        </LinearGradient>
-
-        {/* YEŞİL ÇERÇEVELİ KARTLAR */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Cüzdan & Sipariş</Text>
-          <MenuRow icon={<Wallet size={20} color="#4F772D" />} title="Cüzdan Bakiyesi" sub="₺0.00" />
-          <MenuRow icon={<History size={20} color="#4F772D" />} title="Geçmiş Siparişler" sub="Henüz sipariş yok" />
-          <MenuRow icon={<CreditCard size={20} color="#4F772D" />} title="Kayıtlı Kartlar" onPress={() => setCardsModalVisible(true)} />
         </View>
+      </View>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Ayarlar & Destek</Text>
-          <MenuRow icon={<Instagram size={20} color="#E1306C" />} title="Instagram'da Takip Et" onPress={openInstagram} />
-          <MenuRow icon={<Smartphone size={20} color="#4F772D" />} title="Nasıl Çalışır?" onPress={() => setHowItWorksVisible(true)} />
-          <MenuRow icon={<FileText size={20} color="#4F772D" />} title="Kullanım Koşulları" onPress={() => openLegal('terms')} />
-          <MenuRow icon={<LogOut size={20} color="#E63946" />} title="Çıkış Yap" color="#E63946" onPress={handleLogout} />
-        </View>
-      </ScrollView>
+      {/* Menu Section: Hesabım */}
+      <View style={styles.sectionContainer}>
+        <Text style={styles.sectionTitle}>Hesabım</Text>
 
-      {/* MODALLAR */}
-      <Modal visible={recycleModalVisible} animationType="slide" transparent={false}>
+        <TouchableOpacity style={styles.menuItem} onPress={openEditProfile}>
+          <View style={styles.menuIconBox}><Settings size={20} color="#333" /></View>
+          <Text style={styles.menuItemText}>Hesap Ayarları</Text>
+          <ChevronRight size={20} color="#ccc" />
+        </TouchableOpacity>
+
+        <View style={styles.separator} />
+
+        <TouchableOpacity style={styles.menuItem} onPress={() => setActiveModal('activity')}>
+          <View style={styles.menuIconBox}><FileText size={20} color="#333" /></View>
+          <Text style={styles.menuItemText}>Hesap Hareketleri</Text>
+          <ChevronRight size={20} color="#ccc" />
+        </TouchableOpacity>
+
+        <View style={styles.separator} />
+
+        <TouchableOpacity style={styles.menuItem} onPress={handleShare}>
+          <View style={styles.menuIconBox}><Mail size={20} color="#333" /></View>
+          <Text style={styles.menuItemText}>Arkadaşını Davet Et</Text>
+          <ChevronRight size={20} color="#ccc" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Menu Section: Kartlarım */}
+      <View style={styles.sectionContainer}>
+        <Text style={styles.sectionTitle}>BeeCup Card</Text>
+
+        <TouchableOpacity style={styles.menuItem} onPress={() => setActiveModal('cards')}>
+          <View style={styles.menuIconBox}><Wallet size={20} color="#333" /></View>
+          <Text style={styles.menuItemText}>Bakiye Yükle</Text>
+          <ChevronRight size={20} color="#ccc" />
+        </TouchableOpacity>
+
+        <View style={styles.separator} />
+
+        <TouchableOpacity style={styles.menuItem} onPress={() => setActiveModal('auto_reload')}>
+          <View style={styles.menuIconBox}><Recycle size={20} color="#333" /></View>
+          <Text style={styles.menuItemText}>Otomatik Yükleme</Text>
+          <ChevronRight size={20} color="#ccc" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Menu Section: Diğer */}
+      <View style={styles.sectionContainer}>
+        <Text style={styles.sectionTitle}>Diğer</Text>
+
+        <TouchableOpacity style={styles.menuItem} onPress={() => setActiveModal('legal')}>
+          <View style={styles.menuIconBox}><FileText size={20} color="#333" /></View>
+          <Text style={styles.menuItemText}>Yasal Metinler</Text>
+          <ChevronRight size={20} color="#ccc" />
+        </TouchableOpacity>
+
+        <View style={styles.separator} />
+
+        <TouchableOpacity style={styles.menuItem} onPress={handleLogout}>
+          <View style={styles.menuIconBox}><LogOut size={20} color="#E63946" /></View>
+          <Text style={[styles.menuItemText, { color: '#E63946' }]}>Çıkış Yap</Text>
+          <ChevronRight size={20} color="#ccc" />
+        </TouchableOpacity>
+      </View>
+
+      <Text style={styles.version}>v1.2.0 • BeeCup Mobile</Text>
+    </ScrollView>
+  );
+
+  // --- Common Modals (Recycle, Legal, etc.) ---
+  const renderModals = () => (
+    <>
+      <Modal visible={activeModal === 'recycle'} animationType="slide" presentationStyle="pageSheet">
         <SafeAreaView style={{ flex: 1, backgroundColor: '#132A13' }}>
-          <View style={{ padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}><Text style={{ color: '#fff', fontSize: 20, fontWeight: 'bold' }}>İade Et & Kazan</Text><TouchableOpacity onPress={() => setRecycleModalVisible(false)} style={{ backgroundColor: 'rgba(255,255,255,0.2)', padding: 8, borderRadius: 20 }}><X color="#fff" size={24} /></TouchableOpacity></View>
-          <View style={styles.recycleTabs}><TouchableOpacity style={[styles.rTab, recycleMode === 'scan' && styles.rTabActive]} onPress={() => setRecycleMode('scan')}><Text style={[styles.rTabText, recycleMode === 'scan' && { color: '#132A13' }]}>Kutuyu Okut</Text></TouchableOpacity><TouchableOpacity style={[styles.rTab, recycleMode === 'show' && styles.rTabActive]} onPress={() => setRecycleMode('show')}><Text style={[styles.rTabText, recycleMode === 'show' && { color: '#132A13' }]}>Kutuya Göster</Text></TouchableOpacity></View>
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>{recycleMode === 'scan' ? (<View style={{ width: 300, height: 300, borderRadius: 20, overflow: 'hidden', borderWidth: 4, borderColor: '#ECF39E' }}>{permission?.granted ? <CameraView style={{ flex: 1 }} onBarcodeScanned={scanned ? undefined : handleRecycleScan} barcodeScannerSettings={{ barcodeTypes: ["qr"] }} /> : <Text style={{ color: '#fff', textAlign: 'center', marginTop: 100 }}>İzin Yok</Text>}</View>) : (<View style={{ backgroundColor: '#fff', padding: 30, borderRadius: 20, alignItems: 'center' }}><Text style={{ fontSize: 20, fontWeight: '900', color: '#132A13', marginBottom: 20 }}>BeeCup ID</Text><QRCode value={`USER_${user.uid}`} size={200} color="#132A13" /><Text style={{ marginTop: 20, color: '#666' }}>İade kutusuna tut</Text></View>)}</View>
+          <View style={styles.modalHeaderDark}>
+            <Text style={styles.modalTitleDark}>Kavanoz İade</Text>
+            <TouchableOpacity onPress={() => setActiveModal(null)}><X color="#fff" size={24} /></TouchableOpacity>
+          </View>
+          {/* Previous Recycle Logic Here (Simplified) */}
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+            <View style={styles.qrContainer}>
+              {permission?.granted ? (
+                <CameraView style={{ flex: 1 }} onBarcodeScanned={scanned ? undefined : ({ data }) => { setScanned(true); Alert.alert('Başarılı', '+50 Puan!'); }} barcodeScannerSettings={{ barcodeTypes: ["qr"] }} />
+              ) : <Text style={{ color: '#fff' }}>Kamera izni gerekiyor</Text>}
+            </View>
+            <Text style={{ color: '#ccc', marginTop: 20 }}>Kutudaki QR kodu okutun</Text>
+          </View>
         </SafeAreaView>
       </Modal>
 
-      <Modal visible={cardsModalVisible} animationType="slide" transparent={true}>
+      {/* Cards / Balance Modal */}
+      <Modal visible={activeModal === 'cards'} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <View style={styles.modalHeader}><Text style={styles.modalTitle}>Kayıtlı Kartlarım</Text><TouchableOpacity onPress={() => setCardsModalVisible(false)}><X size={24} color="#000" /></TouchableOpacity></View>
-            <ScrollView>
-              <LinearGradient colors={['#1e3c72', '#2a5298']} style={{ borderRadius: 16, padding: 20, marginBottom: 15, height: 180, justifyContent: 'space-between' }}><View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: '#fff', fontWeight: 'bold' }}>YAPI KREDİ</Text><Text style={{ color: '#fff', fontWeight: 'bold' }}>VISA</Text></View><Text style={{ color: '#fff', fontSize: 22, letterSpacing: 2 }}>**** **** **** 4281</Text><View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: '#eee', fontSize: 12 }}>{user.displayName?.toUpperCase()}</Text><Text style={{ color: '#eee', fontSize: 12 }}>12/26</Text></View></LinearGradient>
-              <TouchableOpacity style={{ borderWidth: 1, borderColor: '#ccc', borderStyle: 'dashed', borderRadius: 16, height: 60, justifyContent: 'center', alignItems: 'center', flexDirection: 'row', gap: 10 }}><Plus size={20} color="#666" /><Text style={{ color: '#666', fontWeight: 'bold' }}>Yeni Kart Ekle</Text></TouchableOpacity>
-            </ScrollView>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <Text style={styles.modalTitle}>Bakiye Yükle</Text>
+              <TouchableOpacity onPress={() => setActiveModal(null)}><X size={24} color="#000" /></TouchableOpacity>
+            </View>
+            <Text style={{ marginBottom: 20, color: '#666' }}>Kredi kartı ile güvenli bakiye yükleme ekranı (Simülasyon)</Text>
+            <TouchableOpacity style={styles.primeBtn} onPress={() => { Alert.alert('Başarılı', 'Bakiye yüklendi!'); setActiveModal(null); }}>
+              <Text style={styles.primeBtnText}>₺50 Yükle</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
-      <Modal visible={howItWorksVisible} animationType="slide" transparent={true}>
+      {/* Legal Modal */}
+      <Modal visible={activeModal === 'legal'} animationType="slide" presentationStyle="pageSheet">
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
+          <View style={{ padding: 20, borderBottomWidth: 1, borderColor: '#eee', flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={styles.modalTitle}>Yasal Metinler</Text>
+            <TouchableOpacity onPress={() => setActiveModal(null)}><X size={24} color="#000" /></TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 20 }}>
+            <Text style={{ fontWeight: 'bold', fontSize: 16, marginBottom: 10 }}>Kullanım Koşulları</Text>
+            <Text style={{ color: '#666', lineHeight: 22 }}>{LEGAL_TEXTS.terms.content}</Text>
+            <View style={{ height: 20 }} />
+            <Text style={{ fontWeight: 'bold', fontSize: 16, marginBottom: 10 }}>KVKK Aydınlatma Metni</Text>
+            <Text style={{ color: '#666', lineHeight: 22 }}>{LEGAL_TEXTS.kvkk.content}</Text>
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      <Modal visible={calendarVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}><Text style={styles.modalTitle}>BeeCup Nasıl Çalışır?</Text><TouchableOpacity onPress={() => setHowItWorksVisible(false)}><X size={24} color="#000" /></TouchableOpacity></View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              <View style={styles.stepRow}><View style={styles.stepIcon}><PackageCheck size={24} color="#4F772D" /></View><View style={{ flex: 1 }}><Text style={styles.stepTitle}>1. Seç ve Öde</Text><Text style={styles.stepDesc}>Uygulamadan dilediğin Bowl veya içeceği seç, sepetine ekle ve ödemeni tamamla.</Text></View></View>
-              <View style={styles.stepRow}><View style={styles.stepIcon}><QrCode size={24} color="#4F772D" /></View><View style={{ flex: 1 }}><Text style={styles.stepTitle}>2. QR'ı Okut</Text><Text style={styles.stepDesc}>BeeCup akıllı otomatına git. 'QR Okut' butonuna bas ve otomat ekranındaki kodu tara.</Text></View></View>
-              <View style={styles.stepRow}><View style={styles.stepIcon}><Leaf size={24} color="#4F772D" /></View><View style={{ flex: 1 }}><Text style={styles.stepTitle}>3. Afiyet Olsun</Text><Text style={styles.stepDesc}>Otomat kapağı açılır, taze yemeğini al ve anın tadını çıkar!</Text></View></View>
-              <View style={styles.stepRow}><View style={styles.stepIcon}><Recycle size={24} color="#4F772D" /></View><View style={{ flex: 1 }}><Text style={styles.stepTitle}>4. İade Et & Kazan</Text><Text style={styles.stepDesc}>Boş kavanozunu iade kutusuna getir, 'İade Et' butonunu kullan ve Bal Puan kazan.</Text></View></View>
-            </ScrollView>
-            <TouchableOpacity onPress={() => setHowItWorksVisible(false)} style={styles.closeBtn}><Text style={styles.closeBtnText}>Anladım, Başlayalım! 🚀</Text></TouchableOpacity>
+          <View style={[styles.modalContent, { padding: 0 }]}>
+            <View style={{ padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={styles.modalTitle}>Doğum Tarihi Seç</Text>
+              <TouchableOpacity onPress={() => setCalendarVisible(false)}><X size={24} color="#000" /></TouchableOpacity>
+            </View>
+            <RNCalendar
+              current={birthDate.toISOString().split('T')[0]}
+              onDayPress={(day: any) => {
+                setBirthDate(new Date(day.timestamp));
+                setCalendarVisible(false);
+              }}
+              monthFormat={'MMMM yyyy'}
+              theme={{
+                selectedDayBackgroundColor: '#4F772D',
+                todayTextColor: '#4F772D',
+                arrowColor: '#4F772D',
+              }}
+            />
           </View>
         </View>
       </Modal>
 
-      <Modal visible={legalModalVisible} animationType="fade" transparent={true}><View style={styles.modalOverlay}><View style={styles.modalContent}><View style={styles.modalHeader}><Text style={styles.modalTitle}>{LEGAL_TEXTS[activeLegalType]?.title}</Text><TouchableOpacity onPress={() => setLegalModalVisible(false)}><X size={24} color="#000" /></TouchableOpacity></View><ScrollView style={{ maxHeight: 300 }}><Text style={styles.modalText}>{LEGAL_TEXTS[activeLegalType]?.content}</Text></ScrollView></View></View></Modal>
+      {/* -- ADDED MODALS BELOW -- */}
+
+      {/* Edit Profile Modal */}
+      <Modal visible={activeModal === 'settings'} animationType="slide" presentationStyle="pageSheet">
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
+          <View style={{ padding: 20, borderBottomWidth: 1, borderColor: '#eee', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={styles.modalTitle}>Hesap Ayarları</Text>
+            <TouchableOpacity onPress={() => setActiveModal(null)}><Text style={{ color: '#4F772D', fontWeight: 'bold' }}>Vazgeç</Text></TouchableOpacity>
+          </View>
+          <View style={{ padding: 20, gap: 15 }}>
+            <View>
+              <Text style={{ marginBottom: 5, color: '#666', fontSize: 13 }}>Ad Soyad</Text>
+              <TextInput style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 12, fontSize: 16 }} value={editFullName} onChangeText={setEditFullName} />
+            </View>
+            <View>
+              <Text style={{ marginBottom: 5, color: '#666', fontSize: 13 }}>Telefon</Text>
+              <TextInput style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 12, fontSize: 16 }} value={editPhone} onChangeText={setEditPhone} keyboardType="phone-pad" />
+            </View>
+            <TouchableOpacity style={[styles.primeBtn, { marginTop: 20 }]} onPress={handleUpdateProfile} disabled={updateLoading}>
+              {updateLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primeBtnText}>Kaydet</Text>}
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
+      </Modal>
+
+      {/* Account Activity Modal */}
+      <Modal visible={activeModal === 'activity'} animationType="slide" presentationStyle="pageSheet">
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
+          <View style={{ padding: 20, borderBottomWidth: 1, borderColor: '#eee', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={styles.modalTitle}>Hesap Hareketleri</Text>
+            <TouchableOpacity onPress={() => setActiveModal(null)}><X size={24} color="#000" /></TouchableOpacity>
+          </View>
+          <ScrollView contentContainerStyle={{ padding: 0 }}>
+            {transactions.map((item) => (
+              <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: '#f5f5f5' }}>
+                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: item.type === 'credit' ? '#E8F5E9' : '#FFEBEE', justifyContent: 'center', alignItems: 'center', marginRight: 15 }}>
+                  {item.type === 'credit' ? <ArrowDownRight size={20} color="#4F772D" /> : <ArrowUpRight size={20} color="#D32F2F" />}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 16, fontWeight: '600', color: '#333' }}>{item.title}</Text>
+                  <Text style={{ fontSize: 13, color: '#888', marginTop: 2 }}>{item.date}</Text>
+                </View>
+                <Text style={{ fontSize: 16, fontWeight: 'bold', color: item.type === 'credit' ? '#4F772D' : '#D32F2F' }}>{item.amount} ₺</Text>
+              </View>
+            ))}
+          </ScrollView>
+        </SafeAreaView>
+      </Modal>
+
+      {/* Auto Reload Modal (Reusing Recycle Logic temporarily or just a placeholder) */}
+      <Modal visible={activeModal === 'auto_reload'} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+              <Text style={styles.modalTitle}>Otomatik Yükleme</Text>
+              <TouchableOpacity onPress={() => setActiveModal(null)}><X size={24} color="#000" /></TouchableOpacity>
+            </View>
+            <Recycle size={48} color="#4F772D" style={{ alignSelf: 'center', marginBottom: 20 }} />
+            <Text style={{ textAlign: 'center', marginBottom: 20, color: '#666', lineHeight: 22 }}>
+              Otomatik yükleme ile bakiyeniz belirlediğiniz limitin altına düştüğünde kredi kartınızdan otomatik bakiye yüklenir.
+            </Text>
+            <TouchableOpacity style={styles.primeBtn} onPress={() => { Alert.alert('Başarılı', 'Otomatik yükleme talimatı alındı.'); setActiveModal(null); }}>
+              <Text style={styles.primeBtnText}>Talimat Oluştur</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+    </>
+  );
+
+
+  if (loading) return <View style={styles.center}><ActivityIndicator color="#4F772D" size="large" /></View>;
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        {!user ? renderAuthScreen() : renderDashboard()}
+      </KeyboardAvoidingView>
+      {renderModals()}
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F7F9F4' },
+  container: { flex: 1, backgroundColor: '#F9F9F9' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  authLogo: { fontSize: 36, fontWeight: '900', color: '#4F772D', marginBottom: 5, textAlign: 'center' },
-  authSub: { fontSize: 16, color: '#666', textAlign: 'center', marginBottom: 30 },
-  form: { width: '100%' },
-  inputContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 16, paddingHorizontal: 15, height: 55, marginBottom: 15, borderWidth: 1, borderColor: '#E0E0E0' },
-  input: { flex: 1, marginLeft: 10, fontSize: 16, color: '#333' },
-  authBtn: { backgroundColor: '#4F772D', height: 55, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginTop: 5, shadowColor: "#4F772D", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 5, elevation: 5 },
-  authBtnText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  dividerContainer: { flexDirection: 'row', alignItems: 'center', marginVertical: 20 },
-  line: { flex: 1, height: 1, backgroundColor: '#ccc' },
-  orText: { marginHorizontal: 10, color: '#888', fontSize: 12 },
-  googleBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 55, borderRadius: 16, backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', gap: 10 },
-  googleBtnText: { fontSize: 16, fontWeight: '600', color: '#333' },
-  errorBox: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFEBEE', padding: 12, borderRadius: 12, marginBottom: 20, gap: 8 },
-  errorText: { color: '#C62828', fontSize: 14, fontWeight: '600', flex: 1 },
-  scrollContent: { padding: 20, paddingBottom: 50 },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 25, marginTop: 20 },
-  avatarContainer: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#D4E7C5', justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-  avatarText: { fontSize: 24, fontWeight: 'bold', color: '#4F772D' },
-  name: { fontSize: 20, fontWeight: 'bold', color: '#132A13' },
-  email: { fontSize: 14, color: '#888' },
-  impactCard: { borderRadius: 20, padding: 20, marginBottom: 25, shadowColor: "#000", shadowOpacity: 0.2, shadowOffset: { width: 0, height: 5 }, elevation: 8 },
-  impactRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 15 },
-  impactLabel: { color: '#ECF39E', fontSize: 12, fontWeight: 'bold', textTransform: 'uppercase' },
-  impactMain: { color: '#fff', fontSize: 28, fontWeight: '900' },
-  impactStat: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
-  impactSub: { color: 'rgba(255,255,255,0.7)', fontSize: 12 },
-  progressBarBg: { height: 6, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 3, marginBottom: 8 },
-  progressBarFill: { height: 6, backgroundColor: '#ECF39E', borderRadius: 3 },
-  progressText: { color: 'rgba(255,255,255,0.6)', fontSize: 11, fontStyle: 'italic' },
-  recycleBtn: { marginTop: 10, backgroundColor: '#ECF39E', paddingVertical: 12, borderRadius: 12, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 },
-  recycleBtnText: { color: '#132A13', fontWeight: 'bold', fontSize: 14 },
-  recycleTabs: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.1)', padding: 4, marginHorizontal: 20, borderRadius: 12, marginBottom: 30 },
-  rTab: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 10, borderRadius: 10, gap: 6 },
-  rTabActive: { backgroundColor: '#fff' },
-  rTabText: { color: '#fff', fontWeight: 'bold' },
+  scrollAuth: { flexGrow: 1, padding: 30, justifyContent: 'center' },
 
-  // BEYAZ + YEŞİL ÇERÇEVELİ KARTLAR (YENİ)
-  section: {
-    backgroundColor: '#fff',
-    borderRadius: 20,
-    padding: 5,
-    marginBottom: 20,
-    borderWidth: 1,
-    borderColor: '#D4E7C5' // Hafif Yeşil Çerçeve
-  },
-  sectionTitle: { fontSize: 13, fontWeight: 'bold', color: '#90A955', marginLeft: 15, marginTop: 10, marginBottom: 5, textTransform: 'uppercase' },
-  menuRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 15, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#f9f9f9' },
-  menuIconObj: { width: 40, height: 40, backgroundColor: '#F7F9F4', borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 15 },
-  menuTextContainer: { flex: 1 },
-  menuTitle: { fontSize: 16, fontWeight: '600' },
-  menuSub: { fontSize: 12, color: '#888', marginTop: 2 },
+  // Auth Styles (Redesigned)
+  brandTitle: { fontSize: 32, fontWeight: '900', color: '#132A13', textAlign: 'left' }, // Kept if needed elsewhere, but mostly replaced by authTitle
 
-  version: { textAlign: 'center', color: '#ccc', fontSize: 12, marginTop: 10 },
+  authTitle: { fontSize: 32, fontWeight: '900', color: '#132A13', marginBottom: 10 },
+  authSub: { fontSize: 16, color: '#666', lineHeight: 22 },
+
+  inputContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f9f9f9', borderRadius: 12, paddingHorizontal: 15, height: 56, marginBottom: 5, borderWidth: 1, borderColor: '#eee' },
+  input: { flex: 1, marginLeft: 12, fontSize: 16, color: '#333', height: '100%' },
+
+  formContainer: { gap: 15 },
+
+  modeToggleBtn: { marginTop: 30, padding: 15, alignItems: 'center', borderTopWidth: 1, borderTopColor: '#eee', width: '100%' },
+
+  passwordRules: { marginLeft: 5, marginTop: -5, marginBottom: 10 },
+
+  checkboxContainer: { marginVertical: 10, gap: 12 },
+  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  checkbox: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: '#ccc', justifyContent: 'center', alignItems: 'center' },
+  checked: { backgroundColor: '#4F772D', borderColor: '#4F772D' },
+  checkboxLabel: { flex: 1, fontSize: 13, color: '#555', lineHeight: 18 },
+
+  sectionHeaderSm: { fontSize: 14, fontWeight: 'bold', color: '#132A13', marginTop: 15, marginBottom: 5 },
+
+  primeBtn: { backgroundColor: '#4F772D', height: 56, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginTop: 10, shadowColor: '#4F772D', shadowOpacity: 0.3, shadowRadius: 8, elevation: 4 },
+  primeBtnText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
+
+  errorCard: { flexDirection: 'row', backgroundColor: '#FFEBEE', padding: 12, borderRadius: 12, marginBottom: 20, alignItems: 'center', gap: 10 },
+  errorText: { color: '#D32F2F', flex: 1 },
+
+  socialCircle: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#fff', borderWidth: 1, borderColor: '#eee', justifyContent: 'center', alignItems: 'center' },
+
+  // Dashboard Styles (Redesigned)
+  dashboardScroll: { paddingBottom: 100, backgroundColor: '#F9F9F9' },
+
+  profileHeader: { flexDirection: 'row', alignItems: 'center', padding: 25, paddingTop: 60, backgroundColor: '#fff', marginBottom: 15, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
+  avatarContainer: { width: 70, height: 70, borderRadius: 35, backgroundColor: '#f0f0f0', justifyContent: 'center', alignItems: 'center', marginRight: 20, borderWidth: 1, borderColor: '#ddd' },
+  avatarText: { fontSize: 28, fontWeight: 'bold', color: '#888' },
+  profileName: { fontSize: 20, fontWeight: 'bold', color: '#132A13' }, // Dark Green
+  profileEmail: { fontSize: 13, color: '#888', marginTop: 2 },
+
+  sectionContainer: { marginTop: 10, backgroundColor: '#fff', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#f0f0f0' },
+  sectionTitle: { fontSize: 13, fontWeight: 'bold', color: '#4F772D', marginHorizontal: 20, marginTop: 20, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 },
+
+  menuItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 20, backgroundColor: '#fff' },
+  menuIconBox: { width: 30, alignItems: 'center', marginRight: 15 },
+  menuItemText: { flex: 1, fontSize: 16, color: '#333' },
+  separator: { height: 1, backgroundColor: '#f5f5f5', marginLeft: 65 }, // Indented separator
+
+  version: { textAlign: 'center', color: '#ccc', fontSize: 11, marginTop: 40, marginBottom: 40 },
+
+  // Retain Modal Styles
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
-  modalContent: { backgroundColor: '#fff', borderRadius: 24, padding: 24, maxHeight: '85%', shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 10, elevation: 10 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: 'bold', color: '#132A13' },
-  modalText: { fontSize: 14, color: '#666', lineHeight: 22 },
-  stepRow: { flexDirection: 'row', gap: 15, marginBottom: 20 },
-  stepIcon: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#F0F5ED', justifyContent: 'center', alignItems: 'center' },
-  stepTitle: { fontSize: 16, fontWeight: 'bold', color: '#132A13', marginBottom: 4 },
-  stepDesc: { fontSize: 13, color: '#666', lineHeight: 18 },
-  closeBtn: { backgroundColor: '#4F772D', paddingVertical: 15, borderRadius: 16, alignItems: 'center', marginTop: 10 },
-  closeBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 16 }
+  modalContent: { backgroundColor: '#fff', borderRadius: 24, padding: 20, maxHeight: '80%' },
+  modalTitle: { fontSize: 18, fontWeight: 'bold', color: '#132A13' },
+
+  menuContainer: { backgroundColor: '#fff', borderRadius: 20, padding: 5, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
+  menuGroup: {},
+  menuRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 16 },
+  menuRowLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  menuRowText: { fontSize: 15, fontWeight: '600', color: '#333' },
+  divider: { height: 1, backgroundColor: '#f0f0f0', marginLeft: 50 },
+
+  logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: '#fff', marginTop: 20, borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#f0f0f0' },
+  logoutText: { color: '#E53935', fontWeight: 'bold', fontSize: 16 },
+
+  modalHeaderDark: { backgroundColor: '#132A13', padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  modalTitleDark: { fontSize: 18, fontWeight: 'bold', color: '#ECF39E' },
+  qrContainer: { alignItems: 'center', justifyContent: 'center', padding: 40, backgroundColor: '#fff' },
 });
