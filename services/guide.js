@@ -8,16 +8,28 @@ const number = v => {
 const price = v => number(v)?.toLocaleString('tr-TR',{maximumFractionDigits:2}) + ' TL';
 const aliases = [
   [/\b(salata\w*|salads?)\b/,'salata'], [/\b(bowls?|kaseler)\b/,'bowl'],
-  [/\bwrap\w*\b/,'wrap'], [/\b(icecek\w*|drinks?|beverages?)\b/,'icecek'],
+  [/\b(wrap\w*|durum\w*)\b/,'wrap'], [/\b(sandvic\w*|sandwich\w*)\b/,'sandvic'], [/\b(icecek\w*|drinks?|beverages?)\b/,'icecek'],
   [/\b(atistirmalik\w*|snacks?)\b/,'atistirmalik']
 ];
 const ingredients = [
-  [/\b(tavuk|tavuklu|chicken)\b/,/\b(tavuk\w*|chicken)\b/],
-  [/\b(hindi|hindili|turkey)\b/,/\b(hindi\w*|turkey)\b/],
-  [/\b(falafel|falafelli)\b/,/\bfalafel\w*\b/],
-  [/\b(kofte|kofteli|meatballs?)\b/,/\b(kofte\w*|meatballs?)\b/],
-  [/\b(nohut|nohutlu|chickpeas?)\b/,/\b(nohut\w*|chickpeas?)\b/]
+  [/\b(tavuk|tavuklu|chicken)\b/,/\b(tavuk(?!suz)\w*|chicken)\b/],
+  [/\b(hindi|hindili|turkey)\b/,/\b(hindi(?!siz)\w*|turkey)\b/],
+  [/\b(falafel|falafelli)\b/,/\bfalafel(?!siz)\w*\b/],
+  [/\b(kofte|kofteli|meatballs?)\b/,/\b(kofte(?!siz)\w*|meatballs?)\b/],
+  [/\b(nohut|nohutlu|chickpeas?)\b/,/\b(nohut(?!suz)\w*|chickpeas?)\b/]
 ];
+
+// The catalogue groups sandwiches and wraps together. Explicit product type wins.
+export function mealType(row) {
+  const category = plain(row.cat);
+  if (category !== 'wrap' && category !== 'wrapaaa') return category;
+  const name = plain(row.name);
+  if (/\b(wrap|durum)\b/.test(name)) return 'wrap';
+  if (/\b(sandvic|sandwich|club|baget|baguette|tost|panini)\b/.test(name)) return 'sandvic';
+  const description = plain(row.desc);
+  if (/\b(lavas|tortilla)\b/.test(description)) return 'wrap';
+  return /\b(ekmek|baget|sandvic)\w*\b/.test(description) ? 'sandvic' : 'wrap';
+}
 
 export function guideReply(input, rows) {
   const raw = String(input ?? '').trim().slice(0,300);
@@ -25,7 +37,7 @@ export function guideReply(input, rows) {
   const en = /\b(hi|hello|please|under|show|most|least|less|cheap\w*|which|whats|what|how|price|more|recommend\w*|where|drinks?|salads?|calories|directions|allerg\w*|available|nearest)\b/.test(q);
   if (/\b(allerg\w*|celiac|lactose|gluten)\b/.test(q) && en)
     return 'Please check the product label for allergens and cross-contact, or contact info@beecupco.com.';
-  if (/alerj|allerj|gluten|laktoz|intolerans|guvenli mi|yiyebilir|capraz bulas|haric|olmasin|\bwithout\b/.test(q))
+  if (/tavuksuz|hindisiz|etsiz|nohutsuz|koftesiz|alerj|allerj|gluten|laktoz|intolerans|guvenli mi|yiyebilir|capraz bulas|haric|olmasin|\bwithout\b/.test(q))
     return en ? 'Please check the product label for ingredient exclusions.' : 'İçerik ve alerjenler için lütfen ürün etiketini kontrol et. Çapraz bulaşma riskini menüden doğrulayamam.';
   if (/stok|lokasyon|sube|nerede|otomat|konum|en yakin|nearest|location|where|directions|available/.test(q))
     return en ? 'Open BeeBul to see locations and directions.' : 'Konumları ve yol tarifini BeeBul bölümünde bulabilirsin.';
@@ -49,9 +61,10 @@ export function guideReply(input, rows) {
     return name && (' '+q+' ').includes(' '+name+' ');
   }).sort((a,b)=>b.name.length-a.name.length);
   if (exact.length && !nutrition && !en && cap==null && !cheapest && !suggest) return null;
-  let list = (exact.length ? exact : rows).filter(row => {
+  const candidates = exact.length ? exact.filter(row => plain(row.name).length === plain(exact[0].name).length) : rows;
+  let list = candidates.filter(row => {
     const cost=number(row.price);
-    return (!filter || filter===plain(row.cat) || plain(row.name).includes(filter))
+    return (!filter || filter===mealType(row) || plain(row.name).includes(filter))
       && (!ingredient || ingredient.test(plain(row.name+' '+(row.desc||''))))
       && (cap==null || (cost!=null && (strict ? cost<cap : cost<=cap)));
   });
@@ -67,6 +80,10 @@ export function guideReply(input, rows) {
   if (!filter && !ingredient && !exact.length && !cheapest && !suggest && cap==null)
     return en ? 'Try a product name, a category or “Under 250 TL”.' : null;
   list = list.filter(row=>number(row.price)!=null).sort((a,b)=>number(a.price)-number(b.price));
+  if (!cheapest && !filter && !ingredient && !exact.length && (cap!=null || suggest)) {
+    const meals = list.filter(row=>['bowl','salata','wrap','sandvic'].includes(mealType(row)));
+    if (meals.length) list = meals;
+  }
   if (!list.length) return en ? 'No priced items match. Try another category or budget.' : 'Bu seçime uyan fiyatlı ürün bulamadım. Başka bir kategori veya bütçe deneyebilirsin.';
   return (en ? 'From the menu' : 'Menüden seçenekler')+'\n'+list.slice(0,cheapest ? 1 : 4).map(row=>row.name+' · '+price(row.price)).join('\n');
 }
