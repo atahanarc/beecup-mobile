@@ -1,0 +1,26 @@
+type Point = { latitude:number; longitude:number };
+type RawLocation = {id:string} & Record<string,unknown>;
+const parse = (v:unknown) => typeof v === 'number' ? v :
+  typeof v === 'string' && v.trim() ? Number(v.trim().replace(',','.')) : NaN;
+
+export function sortLocations(rows:RawLocation[], user:Point | null) {
+  const rad = Math.PI/180;
+  return rows.map(row=>{
+    const latitude = parse(row.latitude ?? row.lat);
+    const longitude = parse(row.longitude ?? row.lng ?? row.long);
+    const valid = Math.abs(latitude)<=90 && Math.abs(longitude)<=180;
+    const name = String(row.name || 'BeeCup');
+    const address = String(row.address || row.description || row.district || '');
+    let distanceVal = Infinity;
+    if (valid && user) {
+      const a = Math.sin((latitude-user.latitude)*rad/2)**2 + Math.cos(user.latitude*rad) *
+        Math.cos(latitude*rad)*Math.sin((longitude-user.longitude)*rad/2)**2;
+      distanceVal = 12742 * Math.asin(Math.sqrt(Math.min(1,Math.max(0,a))));
+    }
+    const dest = valid ? latitude+','+longitude : [name,address,row.city].filter(Boolean).join(', ');
+    return { ...row, name, address, latitude, longitude, valid, distanceVal, status:row.status,
+      distance: !Number.isFinite(distanceVal) ? '' :
+        distanceVal<1 ? Math.round(distanceVal*1000)+' m' : distanceVal.toFixed(1).replace('.',',')+' km',
+      url:'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(dest) };
+  }).sort((a,b)=>a.distanceVal-b.distanceVal);
+}

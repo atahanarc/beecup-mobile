@@ -1,5 +1,6 @@
+import { guideReply } from './guide.js';
 // Reuse products already loaded by the menu. Chat text stays on this device.
-type Product = { name: string; price?: string | number; cat?: string; desc?: string };
+type Product = { name: string; price?: string | number; cat?: string; desc?: string; kcal?: string | number; macros?: {protein:string | number} };
 let menu: Product[] | null = null;
 
 export function setAssistantMenu(rows: readonly unknown[] | null) {
@@ -9,10 +10,13 @@ export function setAssistantMenu(rows: readonly unknown[] | null) {
   }
   menu = rows.flatMap(row => {
     if (!row || typeof row !== 'object') return [];
-    const { name, cat, desc, price } = row as Record<string, unknown>;
+    const { name, cat, desc, price, kcal, macros } = row as Record<string, unknown>;
+    const protein = (macros as {protein?:unknown} | null)?.protein;
     if (typeof name !== 'string' || !name.trim()) return [];
     return [{
       name: name.trim(),
+      ...((typeof kcal === 'number' || typeof kcal === 'string') && {kcal}),
+      ...((typeof protein === 'number' || typeof protein === 'string') && {macros:{protein}}),
       cat: cat === 'Wrapaaa' ? 'Wrap' : typeof cat === 'string' ? cat : '',
       desc: typeof desc === 'string' ? desc.trim() : '',
       price: typeof price === 'number' || typeof price === 'string' ? price : '',
@@ -32,6 +36,8 @@ function label(p: Product) {
 
 export function answer(question: string): string {
   const items = menu;
+  const guided = guideReply(question, items);
+  if (guided) return guided;
   const q = normalize(question);
   if (/alerj|allerj|gluten|laktoz|intolerans|guvenli mi|yiyebilir|capraz bulas/.test(q))
     return 'Menü açıklaması alerjenleri veya çapraz bulaşma riskini doğrulamaz. Ürün etiketini kontrol et ve gerekirse info@beecupco.com adresinden bilgi al.';

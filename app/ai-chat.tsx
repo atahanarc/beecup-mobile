@@ -5,7 +5,7 @@ import { FlatList, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, Text, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { answer } from '../services/menuAssistant';
 const INITIAL_MESSAGES = [
-    { id: '1', text: "Merhaba! 🐝 Bir ürün adı veya kategori yaz, menüden içeriğini ve fiyatını bulayım.", sender: 'bot' }
+    { id: '1', text: "Merhaba! 🐝 “250 TL altı”, “En ucuz wrap” veya bir ürün adı yaz. Menüden birlikte seçelim.", sender: 'bot' }
 ];
 
 export default function AIChatScreen() {

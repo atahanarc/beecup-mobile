@@ -1,106 +1,68 @@
 import * as Location from 'expo-location';
+import { openBrowserAsync } from 'expo-web-browser';
+import { sortLocations } from '../../services/locations';
 import { useRouter } from 'expo-router';
 import { collection, getDocs } from 'firebase/firestore';
 import { LocateFixed, Navigation, Zap } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Dimensions, FlatList, Image, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import MapView, { Marker, PROVIDER_DEFAULT, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { db } from '../../firebase';
 
-const { width, height } = Dimensions.get('window');
-const CARD_WIDTH = width;
-const CARD_SPACING = 0;
-
-// Haversine Formülü (İki nokta arası mesafe)
-const getDistanceFromLatLonInKm = (lat1: number, lon1: number, lat2: number, lon2: number) => {
-  const R = 6371; // Dünya yarıçapı (km)
-  const dLat = (lat2 - lat1) * (Math.PI / 180);
-  const dLon = (lon2 - lon1) * (Math.PI / 180);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
-    Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  const d = R * c;
-  return d;
-};
-
+const { width } = Dimensions.get('window');
 export default function BeeBulScreen() {
   const router = useRouter();
   const mapRef = useRef<MapView>(null);
   const flatListRef = useRef<FlatList>(null);
 
-  const [locations, setLocations] = useState<any[]>([]);
+  const [rows, setRows] = useState<({id:string} & Record<string,unknown>)[]>([]);
+  const [failed,setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
+  const locations = React.useMemo(()=>sortLocations(rows,userLocation?.coords || null),[rows,userLocation]);
   const refreshData = async () => {
+    setFailed(false);
+    setLoading(true);
     try {
-      // 1. Konum İzni
-      let { status } = await Location.requestForegroundPermissionsAsync();
-      let currentUserLocation = null;
-      if (status === 'granted') {
-        currentUserLocation = await Location.getCurrentPositionAsync({});
-        setUserLocation(currentUserLocation);
-      } else {
-        Alert.alert("Konum İzni", "Size en yakın şubeyi göstermek için konuma ihtiyacımız var.");
-      }
-
-      // 2. Veritabanından Lokasyonlar
-      const querySnapshot = await getDocs(collection(db, "locations"));
-      let locs = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-
-      // 3. Mesafe Hesapla
-      if (currentUserLocation) {
-        locs = locs.map((loc: any) => {
-          const lat = parseFloat(loc.latitude || loc.lat);
-          const lon = parseFloat(loc.longitude || loc.lng || loc.long);
-          if (!isNaN(lat) && !isNaN(lon)) {
-            const dist = getDistanceFromLatLonInKm(
-              currentUserLocation.coords.latitude,
-              currentUserLocation.coords.longitude,
-              lat,
-              lon
-            );
-            return {
-              ...loc,
-              latitude: lat,
-              longitude: lon,
-              distanceVal: dist,
-              distance: dist < 1 ? `${(dist * 1000).toFixed(0)}m` : `${dist.toFixed(1)}km`
-            };
-          }
-          return { ...loc, latitude: 0, longitude: 0 };
-        });
-        locs.sort((a: any, b: any) => (a.distanceVal || 99999) - (b.distanceVal || 99999));
-      }
-
-      setLocations(locs);
-
-      // İlk yüklemede haritayı ortala
-      if (locs.length > 0 && mapRef.current) {
-        // setTimeout to allow map to load
-        setTimeout(() => {
-          snapToLocation(0, locs);
-        }, 1000);
-      }
-
-    } catch (error) {
-      console.error("Hata:", error);
+      const snapshot = await getDocs(collection(db,'locations'));
+      setRows(snapshot.docs.map(d=>({...d.data(),id:d.id})));
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => {
-    refreshData();
-  }, []);
+  async function locate() {
+    try {
+      const result = await Location.requestForegroundPermissionsAsync();
+      if (result.status !== 'granted') {
+        Alert.alert('Konum izni kapalı','Adresleri kullanarak yol tarifi alabilirsin.');
+        return;
+      }
+      const here = await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
+      setUserLocation(here);
+    } catch { Alert.alert('Konum alınamadı','Adres listesinden seçim yapabilirsin.'); }
+  }
+
+  useEffect(() => { void refreshData(); }, []);
+  useEffect(()=>{
+    if (!locations.length) return;
+    setSelectedIndex(0);
+    flatListRef.current?.scrollToOffset({offset:0,animated:false});
+    const first = locations.find(row=>row.valid);
+    if (first) mapRef.current?.animateToRegion({
+      latitude:first.latitude, longitude:first.longitude, latitudeDelta:0.012,longitudeDelta:0.012
+    });
+  },[locations]);
 
   const snapToLocation = (index: number, data = locations) => {
     const loc = data[index];
     if (!loc || !mapRef.current) return;
+    if (!loc.valid) { setSelectedIndex(index); return; }
 
     mapRef.current.animateToRegion({
       latitude: Number(loc.latitude),
@@ -119,15 +81,45 @@ export default function BeeBulScreen() {
     }
   };
 
-  const openMaps = (lat: number, lng: number, label: string) => {
-    const scheme = Platform.select({ ios: 'maps:0,0?q=', android: 'geo:0,0?q=' });
-    const latLng = `${lat},${lng}`;
-    const url = Platform.select({
-      ios: `${scheme}${label}@${latLng}`,
-      android: `${scheme}${latLng}(${label})`
-    });
-    if (url) Linking.openURL(url);
-  };
+  function openMaps(url:string) {
+    Linking.openURL(url).catch(()=>Alert.alert('Yol tarifi açılamadı.'));
+  }
+
+  // The Android build has no paid Maps SDK key. Reuse the web map and
+  // route directly to Google Maps from each native venue row.
+  if (Platform.OS !== 'ios') return (
+    <SafeAreaView edges={['top','left','right']} style={styles.listPage}>
+      <View style={styles.listTop}>
+        <Text style={styles.headerTitle}>BeeBul</Text>
+        <TouchableOpacity accessibilityLabel="Yakınımdakileri sırala" style={styles.myLocBtn} onPress={locate}>
+          <LocateFixed size={22} color="#132A13"/>
+        </TouchableOpacity>
+      </View>
+      <TouchableOpacity style={styles.mapLink} onPress={()=>openBrowserAsync('https://www.beecupco.com/beebul')
+        .catch(()=>Alert.alert('Harita açılamadı.'))}>
+        <Navigation color="#ECF39E" size={20}/>
+        <Text style={styles.selectBtnText}>Haritayı aç</Text>
+      </TouchableOpacity>
+      <FlatList data={locations} keyExtractor={item=>item.id} refreshing={loading} onRefresh={refreshData}
+        ListEmptyComponent={loading ? <ActivityIndicator color="#4F772D"/> :
+          <Text style={styles.cardAddress}>{failed ? 'Konumlar yüklenemedi. Yenilemek için aşağı çek.' : 'Listede kayıtlı konum yok.'}</Text>}
+        renderItem={({item})=><View style={styles.listCard}>
+          <View style={styles.listRow}>
+            <Text style={[styles.cardTitle,{flex:1}]}>{item.name}</Text>
+            {!!item.distance && <Text style={styles.distText}>{item.distance}</Text>}
+          </View>
+          <Text style={styles.cardAddress}>{item.address}</Text>
+          <View style={styles.listRow}>
+            <TouchableOpacity style={styles.routeBtn} onPress={()=>openMaps(item.url)}>
+              <Navigation size={18} color="#36551F"/><Text style={styles.distText}>Yol tarifi</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.selectBtn} onPress={()=>router.push({
+              pathname:'/(tabs)',params:{selectedLocationId:item.id,selectedLocationName:item.name}
+            })}><Text style={styles.selectBtnText}>Seç</Text></TouchableOpacity>
+          </View>
+        </View>}/>
+    </SafeAreaView>
+  );
 
   const renderCard = ({ item }: { item: any }) => (
     <View style={styles.cardContainer}>
@@ -151,9 +143,9 @@ export default function BeeBulScreen() {
               <Text style={styles.cardTitle}>{item.name}</Text>
               <Text style={styles.cardAddress} numberOfLines={2}>{item.address}</Text>
             </View>
-            <View style={styles.distBadge}>
+            {!!item.distance && <View style={styles.distBadge}>
               <Text style={styles.distText}>{item.distance}</Text>
-            </View>
+            </View>}
           </View>
 
           <View style={styles.cardFooter}>
@@ -163,7 +155,7 @@ export default function BeeBulScreen() {
             </View>
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => openMaps(item.latitude, item.longitude, item.name)}>
+              <TouchableOpacity style={styles.iconBtn} onPress={() => openMaps(item.url)}>
                 <Navigation size={18} color="#4F772D" />
               </TouchableOpacity>
               <TouchableOpacity
@@ -196,8 +188,8 @@ export default function BeeBulScreen() {
       <MapView
         ref={mapRef}
         style={styles.map}
-        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : PROVIDER_DEFAULT}
-        showsUserLocation={true}
+        provider={PROVIDER_DEFAULT}
+        showsUserLocation={!!userLocation}
         showsMyLocationButton={false}
         initialRegion={{
           latitude: 41.0082,
@@ -207,7 +199,7 @@ export default function BeeBulScreen() {
         }}
         mapPadding={{ top: 100, right: 0, bottom: 340, left: 0 }}
       >
-        {locations.map((loc, index) => (
+        {locations.map((loc, index) => loc.valid && (
           <Marker
             key={loc.id}
             coordinate={{ latitude: Number(loc.latitude), longitude: Number(loc.longitude) }}
@@ -242,7 +234,7 @@ export default function BeeBulScreen() {
                 longitudeDelta: 0.01
               })
             } else {
-              refreshData();
+              void locate();
             }
           }}
         >
@@ -253,6 +245,10 @@ export default function BeeBulScreen() {
       {/* Bottom List */}
       <View style={styles.bottomContainer}>
         <FlatList
+          ListEmptyComponent={!loading ? <TouchableOpacity style={styles.listCard} onPress={refreshData}>
+            <Text style={styles.cardAddress}>{failed ? 'Konumlar yüklenemedi. Yeniden dene.' : 'Listede kayıtlı konum yok.'}</Text>
+          </TouchableOpacity> : null}
+          getItemLayout={(_,index)=>({length:width,offset:width*index,index})}
           ref={flatListRef}
           data={locations}
           renderItem={renderCard}
@@ -272,6 +268,12 @@ export default function BeeBulScreen() {
 }
 
 const styles = StyleSheet.create({
+  listPage:{flex:1,backgroundColor:'#F7F9F4',paddingHorizontal:18},
+  listTop:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingVertical:18},
+  listRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},
+  listCard:{backgroundColor:'white',padding:18,borderRadius:20,marginBottom:14,borderWidth:1,borderColor:'#E4EADD'},
+  mapLink:{backgroundColor:'#132A13',borderRadius:16,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:9,padding:16,marginBottom:22},
+  routeBtn:{minHeight:44,flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:4},
   container: { flex: 1, backgroundColor: '#F0F0F0' },
   map: { width: '100%', height: '100%' },
   loadingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(255,255,255,0.7)', justifyContent: 'center', alignItems: 'center', zIndex: 999 },

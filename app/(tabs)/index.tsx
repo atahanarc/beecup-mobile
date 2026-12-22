@@ -54,13 +54,10 @@ const HomeHeader = ({ currentUser, currentLocation, router, searchQuery, setSear
               )}
             </View>
 
-            {/* Right Side: Bell Icon */}
-            {currentUser && (
-              <TouchableOpacity style={styles.bellBtn}>
-                <Bell size={20} color="#132A13" />
-                <View style={styles.bellDot} />
-              </TouchableOpacity>
-            )}
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Bildirim ayarları"
+              onPress={() => router.push('/notifications')} style={styles.bellBtn}>
+              <Bell size={20} color="#132A13" />
+            </TouchableOpacity>
           </View>
 
         </View>
@@ -431,7 +428,6 @@ const styles = StyleSheet.create({
   locationText: { fontSize: 18, fontWeight: 'bold', color: '#132A13' },
 
   bellBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', elevation: 2, shadowColor: '#000', shadowOpacity: 0.05 },
-  bellDot: { position: 'absolute', top: 10, right: 12, width: 8, height: 8, borderRadius: 4, backgroundColor: '#E63946', borderWidth: 1, borderColor: '#fff' },
 
   searchContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', marginHorizontal: 20, marginTop: 5, marginBottom: 15, paddingHorizontal: 15, height: 50, borderRadius: 15, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 3 },
   searchInput: { flex: 1, marginLeft: 10, fontSize: 14, color: '#333' },

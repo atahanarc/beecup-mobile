@@ -1,0 +1,14 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'co.beecup.news'
+version = '1.0.0'
+android {
+  namespace 'co.beecup.news'
+}
+dependencies {
+  // Same version as expo-notifications in SDK 54.
+  implementation 'com.google.firebase:firebase-messaging:24.0.1'
+}

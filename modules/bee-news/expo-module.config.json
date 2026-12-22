@@ -1,0 +1,4 @@
+{
+  "platforms": ["android"],
+  "android": {"modules": ["co.beecup.news.BeeNewsModule"]}
+}

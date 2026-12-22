@@ -49,3 +49,6 @@ app-example
 *service-account*.json
 *serviceAccount*.json
 .env*.local
+google-services*.json
+GoogleService-Info*.plist
+*.p8
