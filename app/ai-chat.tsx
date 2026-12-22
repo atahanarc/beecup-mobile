@@ -3,76 +3,25 @@ import { ArrowLeft, Send, Sparkles } from 'lucide-react-native';
 import React, { useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-// Mock Initial Data
+import { answer } from '../services/menuAssistant';
 const INITIAL_MESSAGES = [
-    { id: '1', text: "Merhaba! Ben BeeCup Asistanın. 🐝\nSana nasıl yardımcı olabilirim? Bugün canın ne çekiyor?", sender: 'bot' }
+    { id: '1', text: "Merhaba! 🐝 Bir ürün adı veya kategori yaz, menüden içeriğini ve fiyatını bulayım.", sender: 'bot' }
 ];
 
 export default function AIChatScreen() {
     const router = useRouter();
     const [messages, setMessages] = useState(INITIAL_MESSAGES);
     const [inputText, setInputText] = useState("");
-    const [loading, setLoading] = useState(false);
+    const sequence = useRef(1);
     const flatListRef = useRef<FlatList>(null);
 
-    const sendMessage = async () => {
-        if (!inputText.trim()) return;
-
-        const userMsg = { id: Date.now().toString(), text: inputText, sender: 'user' };
-        setMessages(prev => [...prev, userMsg]);
-        setInputText("");
-        setLoading(true);
-
-        try {
-            // API KEY'i güvenli şekilde .env dosyasından alıyoruz
-            // API KEY'i hardcode olarak girdik (Debug için)
-            const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
-
-
-            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${API_KEY}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{
-                        role: "user", parts: [{
-                            text:
-                                `Sen BeeCup Asistanısın. BeeCup, sağlıklı bowl, salata ve wrap satan bir marka.
-                        Müşteriye samimi, emojili ve kısa cevaplar ver.
-                        Menüden önerilerde bulun (Tavuklu Sezar, Vegan Bowl, Protein Wrap vb.).
-                        Müşteri: ${inputText}`
-                        }]
-                    }]
-                })
-            });
-
-            const data = await response.json();
-
-            if (data.error) {
-                console.error("API Error:", data.error);
-                throw new Error(data.error.message);
-            }
-
-            const botText = data.candidates?.[0]?.content?.parts?.[0]?.text || "Üzgünüm, şu an cevap veremiyorum. 🐝";
-
-            const botResponse = {
-                id: (Date.now() + 1).toString(),
-                text: botText,
-                sender: 'bot'
-            };
-            setMessages(prev => [...prev, botResponse]);
-
-        } catch (error) {
-            console.error("Chat Error:", error);
-            const errorResponse = {
-                id: (Date.now() + 1).toString(),
-                text: "Bağlantıda bir sorun oldu. Tekrar dener misin? 🐝",
-                sender: 'bot'
-            };
-            setMessages(prev => [...prev, errorResponse]);
-        } finally {
-            setLoading(false);
-        }
+    const sendMessage = () => {
+        const question = inputText.trim();
+        if (!question) return;
+        const userMsg = { id: String(++sequence.current), text: question, sender: 'user' };
+        const reply = { id: String(++sequence.current), text: answer(question), sender: 'bot' };
+        setMessages(prev => [...prev, userMsg, reply]);
+        setInputText('');
     };
 
     const renderItem = ({ item }: { item: any }) => {
@@ -102,7 +51,7 @@ export default function AIChatScreen() {
                 </TouchableOpacity>
                 <View>
                     <Text style={styles.headerTitle}>BeeCup Asistan</Text>
-                    <Text style={styles.headerSub}>Gemini AI ile güçlendirildi ✨</Text>
+                    <Text style={styles.headerSub}>Menü rehberi</Text>
                 </View>
             </View>
 
@@ -120,21 +69,18 @@ export default function AIChatScreen() {
                     onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
                 />
 
-                {loading && (
-                    <View style={{ padding: 10, alignSelf: 'flex-start', marginLeft: 20 }}>
-                        <Text style={{ color: '#888', fontStyle: 'italic' }}>Yazıyor...</Text>
-                    </View>
-                )}
-
                 <View style={styles.inputContainer}>
                     <TextInput
                         style={styles.input}
-                        placeholder="Bir şeyler yaz..."
+                        placeholder="Ürün veya kategori yaz..."
+                        returnKeyType="send"
+                        onSubmitEditing={sendMessage}
+                        maxLength={300}
                         value={inputText}
                         onChangeText={setInputText}
                         placeholderTextColor="#999"
                     />
-                    <TouchableOpacity style={[styles.sendBtn, !inputText.trim() && { backgroundColor: '#ccc' }]} onPress={sendMessage} disabled={!inputText.trim() || loading}>
+                    <TouchableOpacity style={[styles.sendBtn, !inputText.trim() && { backgroundColor: '#ccc' }]} onPress={sendMessage} disabled={!inputText.trim()}>
                         <Send size={20} color="#fff" />
                     </TouchableOpacity>
                 </View>

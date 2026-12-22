@@ -7,7 +7,8 @@ import { Apple, Bell, ChevronDown, Coffee, MapPin, Salad, Sandwich, Search, Spar
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Dimensions, FlatList, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { auth, db } from '../../firebase'; // Merkezi config
+import { auth, db } from '../../firebase';
+import { setAssistantMenu } from '../../services/menuAssistant';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = (width - 48) / 2;
@@ -236,15 +237,27 @@ export default function HomeScreen() {
 
   // 2. Ürünleri Çek
   useEffect(() => {
+    let active = true;
+    setAssistantMenu(null);
     const fetchData = async () => {
       try {
-        if (!db) return;
+        if (!db) {
+          setAssistantMenu([]);
+          return;
+        }
         const snap = await getDocs(collection(db, "products"));
         const data = snap.docs.map((doc: any) => ({ id: doc.id, ...doc.data() }));
+        if (!active) return;
         setProducts(data);
-      } catch (e) { console.error(e); } finally { setLoading(false); }
+        setAssistantMenu(data);
+      } catch {
+        if (active) setAssistantMenu([]);
+      } finally {
+        if (active) setLoading(false);
+      }
     };
     fetchData();
+    return () => { active = false; };
   }, []);
 
   // 3. Filtreleme ve Arama
