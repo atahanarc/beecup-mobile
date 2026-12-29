@@ -1,12 +1,12 @@
 import {recordFailure} from '../../services/diagnostics';
 import * as Location from 'expo-location';
 import { openBrowserAsync } from 'expo-web-browser';
-import { sortLocations } from '../../services/locations';
-import { useRouter } from 'expo-router';
+import { nearby, pinGroups } from '../../services/locations';
+import { useRouter, useFocusEffect, useIsFocused } from 'expo-router';
 import { collection, getDocs } from 'firebase/firestore';
 import { LocateFixed, Navigation, Zap } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Dimensions, FlatList, Image, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, ScrollView, Dimensions, FlatList, Image, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { db } from '../../firebase';
@@ -23,7 +23,13 @@ export default function BeeBulScreen() {
   const [userLocation, setUserLocation] = useState<Location.LocationObject | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  const locations = React.useMemo(()=>sortLocations(rows,userLocation?.coords || null),[rows,userLocation]);
+  const focused=useIsFocused();
+  const [ready,setReady]=useState(false);
+  const [span,setSpan]=useState({latitude:0.1,longitude:0.1});
+  const [group,setGroup]=useState<string[]>([]);
+  const request=useRef(0);
+  const manual=useRef('');
+  const locations = React.useMemo(()=>nearby(rows,userLocation?.coords || null),[rows,userLocation]);
   const refreshData = async () => {
     setFailed(false);
     setLoading(true);
@@ -40,32 +46,53 @@ export default function BeeBulScreen() {
     }
   };
 
-  async function locate() {
+  const locate=React.useCallback(async (explicit=false)=>{
+    const ticket=++request.current;
+    manual.current='';
     try {
-      const result = await Location.requestForegroundPermissionsAsync();
-      if (result.status !== 'granted') {
-        Alert.alert('Konum izni kapalı','Adresleri kullanarak yol tarifi alabilirsin.');
+      let result=await Location.getForegroundPermissionsAsync();
+      if(ticket!==request.current) return;
+      if(result.status==='undetermined' || (explicit && result.canAskAgain && !result.granted))
+        result=await Location.requestForegroundPermissionsAsync();
+      if(ticket!==request.current) return;
+      if(!result.granted) {
+        setUserLocation(null);
+        if(explicit) Alert.alert('Konum izni kapalı','Adreslerden seçim yapabilir veya ayarlardan izin verebilirsin.',[
+          {text:'Kapat'},{text:'Ayarlar',onPress:()=>void Linking.openSettings()}]);
         return;
       }
-      const here = await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
-      setUserLocation(here);
-    } catch { Alert.alert('Konum alınamadı','Adres listesinden seçim yapabilirsin.'); }
-  }
-
-  useEffect(() => { void refreshData(); }, []);
+      const here=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
+      if(ticket===request.current) setUserLocation(here);
+    } catch {
+      if(ticket!==request.current) return;
+      setUserLocation(null);
+      if(explicit) Alert.alert('Konum alınamadı','Adres listesinden seçim yapabilirsin.');
+    }
+  },[]);
+  useFocusEffect(React.useCallback(()=>{
+    setUserLocation(null);
+    void locate();
+    return ()=>{ request.current++; setGroup([]); };
+  },[locate]));
+  useEffect(()=>{ void refreshData(); },[]);
   useEffect(()=>{
-    if (!locations.length) return;
-    setSelectedIndex(0);
-    flatListRef.current?.scrollToOffset({offset:0,animated:false});
-    const first = locations.find(row=>row.valid);
-    if (first) mapRef.current?.animateToRegion({
-      latitude:first.latitude, longitude:first.longitude, latitudeDelta:0.012,longitudeDelta:0.012
-    });
-  },[locations]);
+    if(!focused || !locations.length || (!ready && Platform.OS==='ios')) return;
+    const index=Math.max(0,locations.findIndex(l=>l.id===manual.current));
+    setSelectedIndex(index);
+    flatListRef.current?.scrollToOffset({offset:index*width,animated:false});
+    const first=locations[index];
+    if(!first.valid) return;
+    const point={latitude:first.latitude,longitude:first.longitude};
+    if(userLocation && !manual.current && first.distanceVal>0.25) {
+      const {latitude,longitude}=userLocation.coords;
+      mapRef.current?.fitToCoordinates([point,{latitude,longitude}],{animated:true,edgePadding:{top:42,bottom:42,left:46,right:46}});
+    } else mapRef.current?.animateToRegion({...point,latitudeDelta:0.009,longitudeDelta:0.009},350);
+  },[locations,ready,focused,userLocation]);
 
   const snapToLocation = (index: number, data = locations) => {
     const loc = data[index];
     if (!loc || !mapRef.current) return;
+    manual.current=loc.id;
     if (!loc.valid) { setSelectedIndex(index); return; }
 
     mapRef.current.animateToRegion({
@@ -95,7 +122,7 @@ export default function BeeBulScreen() {
     <SafeAreaView edges={['top','left','right']} style={styles.listPage}>
       <View style={styles.listTop}>
         <Text style={styles.headerTitle}>BeeBul</Text>
-        <TouchableOpacity accessibilityLabel="Yakınımdakileri sırala" style={styles.myLocBtn} onPress={locate}>
+        <TouchableOpacity accessibilityLabel="Yakınımdakileri sırala" style={styles.myLocBtn} onPress={()=>void locate(true)}>
           <LocateFixed size={22} color="#132A13"/>
         </TouchableOpacity>
       </View>
@@ -137,10 +164,6 @@ export default function BeeBulScreen() {
           });
         }}
       >
-        <Image
-          source={{ uri: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?q=80&w=1000' }}
-          style={styles.cardImage}
-        />
         <View style={styles.cardContent}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <View style={{ flex: 1 }}>
@@ -193,7 +216,11 @@ export default function BeeBulScreen() {
         ref={mapRef}
         style={styles.map}
         provider={PROVIDER_DEFAULT}
-        showsUserLocation={!!userLocation}
+        onMapReady={()=>setReady(true)}
+        rotateEnabled={false}
+        pitchEnabled={false}
+        onRegionChangeComplete={r=>setSpan({latitude:r.latitudeDelta,longitude:r.longitudeDelta})}
+        showsUserLocation={focused && !!userLocation}
         showsMyLocationButton={false}
         initialRegion={{
           latitude: 41.0082,
@@ -201,22 +228,21 @@ export default function BeeBulScreen() {
           latitudeDelta: 0.1,
           longitudeDelta: 0.1,
         }}
-        mapPadding={{ top: 100, right: 0, bottom: 340, left: 0 }}
+        mapPadding={{ top: 100, right: 0, bottom: 225, left: 0 }}
       >
-        {locations.map((loc, index) => loc.valid && (
-          <Marker
-            key={loc.id}
-            coordinate={{ latitude: Number(loc.latitude), longitude: Number(loc.longitude) }}
-            title={loc.name}
-            description={loc.address}
-            onPress={() => {
-              // Scroll list to this item
-              flatListRef.current?.scrollToIndex({ index, animated: true });
+        {pinGroups(locations,span,width,Dimensions.get('window').height*0.58).map(({pin,members})=>(
+          <Marker key={pin.id+'-'+members.length}
+            coordinate={{latitude:pin.latitude,longitude:pin.longitude}}
+            accessibilityLabel={members.length>1 ? members.length+' otomat' : pin.name}
+            onPress={()=>{
+              if(members.length>1) return setGroup(members.map(m=>m.id));
+              const index=locations.indexOf(pin);
+              flatListRef.current?.scrollToOffset({offset:index*width,animated:false});
               snapToLocation(index);
-            }}
-          >
-            <View style={[styles.marker, selectedIndex === index && styles.markerActive]}>
-              <Image source={require('../../assets/images/icon.png.png')} style={styles.markerIcon} />
+            }}>
+            <View style={[styles.marker,members.includes(locations[selectedIndex]) && styles.markerActive]}>
+              {members.length>1 ? <Text style={[styles.distText,{width:24,lineHeight:24,textAlign:'center'}]}>{members.length}</Text> :
+                <Image source={require('../../assets/images/icon.png.png')} style={styles.markerIcon}/>}
             </View>
           </Marker>
         ))}
@@ -225,28 +251,38 @@ export default function BeeBulScreen() {
       {/* Top Header */}
       <SafeAreaView style={styles.topHeader} pointerEvents="box-none">
         <View style={styles.headerGlass}>
-          <Text style={styles.headerTitle}>BeeBul 📍</Text>
+          <Text style={styles.headerTitle}>BeeBul</Text>
         </View>
         <TouchableOpacity
           style={styles.myLocBtn}
-          onPress={() => {
-            if (userLocation && mapRef.current) {
-              mapRef.current.animateToRegion({
-                latitude: userLocation.coords.latitude,
-                longitude: userLocation.coords.longitude,
-                latitudeDelta: 0.01,
-                longitudeDelta: 0.01
-              })
-            } else {
-              void locate();
-            }
-          }}
+          accessibilityLabel="En yakın açık otomatı göster"
+          onPress={()=>void locate(true)}
         >
           <LocateFixed size={24} color="#132A13" />
         </TouchableOpacity>
       </SafeAreaView>
 
-      {/* Bottom List */}
+      <Modal visible={group.length>0} transparent animationType="fade" onRequestClose={()=>setGroup([])}>
+        <View style={{flex:1,justifyContent:'flex-end',backgroundColor:'#0005'}}>
+          <TouchableOpacity style={{flex:1}} accessibilityLabel="Kapat" onPress={()=>setGroup([])}/>
+          <SafeAreaView edges={['bottom']} style={{maxHeight:'70%',backgroundColor:'white',padding:20,borderTopLeftRadius:24,borderTopRightRadius:24}}>
+            <View style={styles.listRow}>
+              <Text style={styles.headerTitle}>Bu bölgedeki otomatlar</Text>
+              <TouchableOpacity hitSlop={12} onPress={()=>setGroup([])}><Text style={styles.distText}>Kapat</Text></TouchableOpacity>
+            </View>
+            <ScrollView>{locations.map((l,index)=>group.includes(l.id) && (
+              <TouchableOpacity key={l.id} style={{paddingVertical:16,borderBottomWidth:1,borderColor:'#eee'}} onPress={()=>{
+                setGroup([]);
+                flatListRef.current?.scrollToOffset({offset:index*width,animated:false});
+                snapToLocation(index);
+              }}>
+                <Text style={styles.cardTitle}>{l.name}</Text>
+                <Text style={styles.cardAddress}>{[l.address,l.distance,l.status==='active'?'Açık':'Satışa kapalı'].filter(Boolean).join(' · ')}</Text>
+              </TouchableOpacity>
+            ))}</ScrollView>
+          </SafeAreaView>
+        </View>
+      </Modal>
       <View style={styles.bottomContainer}>
         <FlatList
           ListEmptyComponent={!loading ? <TouchableOpacity style={styles.listCard} onPress={refreshData}>
@@ -288,7 +324,7 @@ const styles = StyleSheet.create({
 
   myLocBtn: { width: 44, height: 44, backgroundColor: '#fff', borderRadius: 22, justifyContent: 'center', alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.15, elevation: 5 },
 
-  bottomContainer: { position: 'absolute', bottom: 40, left: 0, right: 0 }, // Higher up
+  bottomContainer: { position: 'absolute', bottom: 36, left: 0, right: 0 }, // Higher up
 
   cardContainer: { width: width, alignItems: 'center', justifyContent: 'flex-end' },
   card: {
@@ -302,7 +338,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 5 },
     elevation: 10
   },
-  cardImage: { width: '100%', height: 130, borderTopLeftRadius: 30, borderTopRightRadius: 30 }, // Image follows radius
+
   cardContent: { padding: 20 },
   cardTitle: { fontSize: 20, fontWeight: 'bold', color: '#132A13', marginBottom: 4 },
   cardAddress: { fontSize: 13, color: '#777', marginBottom: 15, height: 'auto' },

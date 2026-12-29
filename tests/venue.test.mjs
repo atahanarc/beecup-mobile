@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {nearby,pinGroups} from '../services/locations.ts';
+import {venueReply,setAssistantMenu} from '../services/menuAssistant.ts';
+const shops=[
+  {id:'1',name:'Gloria Jean’s Coffees',active:true,stock:{w:5}},
+  {id:'2',name:'Galatasaray Üniversitesi',active:true,stock:{b:3,c:2}},
+  {id:'3',name:'Kanyon',active:false,stock:{w:8}}
+];
+const products=[
+  {id:'w',name:'Hindi Wrap',cat:'Wrap',price:160},
+  {id:'b',name:'Köfte Bowl',cat:'Bowl',price:220},
+  {id:'c',name:'Tavuk Bowl',cat:'Bowl',price:180},
+];
+test('prioritize open locations and keep coincident points selectable',()=>{
+  const rows=shops.map((s,i)=>({...s,lat:i===0?41.01:41,lng:29,status:s.active?'active':'closed'}));
+  rows.push({...rows[0],id:'4',lat:41.0001});
+  const list=nearby(rows,{latitude:41,longitude:29});
+  assert.deepEqual(list.map(l=>l.id),['2','4','1','3']);
+  assert.equal(list[0].distance,'0 m');
+  assert.equal(nearby(rows,null)[0].distance,'');
+  const pins=span=>pinGroups(list,{latitude:span,longitude:span},390,480);
+  assert.equal(pins(.01).length,2);
+  assert.equal(pins(.0005).length,3);
+  assert.deepEqual(pins(.0005)[0].members.map(v=>v.id),['2','3']);
+});
+test('named venue overrides selection in chat only, follow-up keeps context',()=>{
+  setAssistantMenu([products[0]],products,'1');
+  const memory={};
+  const ask=q=>venueReply(q,shops,memory);
+  assert.match(ask('GSÜ’de wrap var mı?'),/Wrap stokta görünmüyor.*Bowl/);
+  assert.match(ask('Peki bowl?'),/3 adet/);
+  assert.match(ask('En ucuzu?'),/Tavuk Bowl/);
+  assert.doesNotMatch(ask('250 TL altı'),/Hindi/);
+  assert.match(ask('Gloria’da wrap var mı?'),/5 adet/);
+  assert.match(ask('Galatasaray'),/Köfte Bowl/);
+  assert.match(venueReply('Wrap var mı?',shops,{}),/Gloria/);
+});
+test('closed, unknown and disconnected venues cannot promise stock',()=>{
+  setAssistantMenu(products,products,'1');
+  assert.match(venueReply('Kanyon',shops,{}),/kapalı/);
+  assert.match(venueReply('GSÜ',null,{}),/doğrulayamadım/);
+  assert.match(venueReply('Kadıköy’de wrap var mı?',shops,{}),/bulamadım/);
+  assert.match(venueReply('GSÜ’de gluten alerjim var',shops,{}),/etiket/);
+});

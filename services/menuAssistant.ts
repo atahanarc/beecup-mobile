@@ -1,9 +1,13 @@
-import { guideReply } from './guide.js';
+import { guideReply, mealType } from './guide.js';
 // Reuse products already loaded by the menu. Chat text stays on this device.
 type Product = { name: string; price?: string | number; cat?: string; desc?: string; kcal?: string | number; macros?: {protein:string | number} };
 let menu: Product[] | null = null;
 
-export function setAssistantMenu(rows: readonly unknown[] | null) {
+type Item = Product & {id:string};
+let catalogue:Item[] | null=null;
+let selection:string|undefined;
+export function setAssistantMenu(rows: readonly unknown[] | null,all:Item[]|null=null,id?:string) {
+  catalogue=all; selection=id;
   if (!rows) {
     menu = null;
     return;
@@ -34,8 +38,7 @@ function label(p: Product) {
   return p.name + (/^\d+([.,]\d+)?$/.test(value) ? ' · ' + value + ' TL' : ' · Fiyat belirtilmemiş');
 }
 
-export function answer(question: string): string {
-  const items = menu;
+export function answer(question: string, items:Product[]|null=menu): string {
   const guided = guideReply(question, items);
   if (guided) return guided;
   const q = normalize(question);
@@ -67,4 +70,71 @@ export function answer(question: string): string {
     (results.length > 5 ? '\nDiğer seçenekler için menüye bakabilirsin.' : '');
   const p = results[0];
   return label(p) + '\n' + (p.desc || 'Menüde açıklama bulunmuyor.');
+}
+
+type Site={id:string; name:string; active:boolean; stock:Record<string,number>};
+type Memory={site?:string; category?:string};
+const categories:Record<string,string>={wrap:'Wrap',durum:'Wrap',salata:'Salata',bowl:'Bowl',sandvic:'Sandviç',icecek:'İçecek',atistirmalik:'Atıştırmalık'};
+function siteKeys(name:string) {
+  const n=normalize(name);
+  const keys=[n];
+  if(/galatasaray|\bgsu\b/.test(n)) keys.push('galatasaray','gsu');
+  if(/gloria/.test(n)) keys.push('gloria','gloria jean');
+  return keys.filter(Boolean);
+}
+
+export function venueReply(question:string,sites:Site[]|null,memory:Memory) {
+  const q=normalize(question);
+  if(/alerj|allerj|gluten|laktoz|intolerans|capraz bulas|yiyebilir|guvenli mi|haric|olmasin|without|siz\b|suz\b/.test(q)) return answer(question);
+  const words=q.split(' ');
+  const key=words.find(w=>categories[w]);
+  const exact=sites?.filter(s=>normalize(s.name)===q) || [];
+  const matches=exact.length ? exact : sites?.filter(s=>siteKeys(s.name).some(n=>(' '+q+' ').includes(' '+n+' '))) || [];
+  const named=matches.length || /\b(gsu|galatasaray|gloria)\b/.test(q);
+  const stockQuestion=/stok|kaldi|var mi|ne var|neler var|kac tane/.test(q);
+  if(!sites && (named || stockQuestion || selection || memory.site)) return 'Dolap stoklarını doğrulayamadım. Biraz sonra tekrar dene.';
+  if(matches.length>1) return 'Hangi noktayı kastediyorsun?\n'+matches.map(m=>m.name).join('\n');
+  if(!matches.length && /[a-zçğıöşü]['’](da|de|ta|te)\b/iu.test(question)) return 'Bu noktayı bulamadım. Aşağıdan bir dolap seçebilirsin.';
+  if(named && !matches.length) return 'Bu noktayı BeeBul kayıtlarında bulamadım.';
+  if(/genel menu|tum konumlar/.test(q)) {
+    memory.site=undefined; memory.category=undefined;
+    return 'Genel menü için ana sayfada konum seçimini kaldırabilirsin.';
+  }
+  const id=matches[0]?.id || memory.site || selection;
+  const site=sites?.find(s=>s.id===id);
+  const follow=/^(peki|ya |en ucuz|en uygun|en hesapli|proteini|en yuksek|en dusuk|kac tane|hangisi)/.test(q);
+  const cat=key ? categories[key] : follow ? memory.category : undefined;
+  memory.category=cat;
+  if(!site) {
+    if(id) return 'Seçili dolabı doğrulayamadım. BeeBul üzerinden yeniden seçebilirsin.';
+    if(stockQuestion && sites && catalogue) {
+      const items=catalogue.filter(p=>cat ? mealType(p)===normalize(cat) : words.some(w=>w.length>2 && normalize(p.name).split(' ').includes(w)));
+      if(!items.length) return 'Hangi dolaba bakayım? BeeBul’daki adını yazabilirsin.';
+      const found=sites.filter(s=>s.active && items.some(p=>s.stock[p.id]>0));
+      return found.length ? 'Stok görünen noktalar\n'+found.map(s=>s.name).join('\n') : 'Açık dolaplarda eşleşen stok görünmüyor.';
+    }
+    return answer(question+(cat && !key ? ' '+cat : ''));
+  }
+  memory.site=site.id;
+  const title=site.name+'\n';
+  if(!site.active) return title+'Bu dolap şu an satışa kapalı.';
+  if(!catalogue?.length) return title+'Menüyü doğrulayamadım. Ana sayfayı yenileyip tekrar dene.';
+  const inStock=catalogue.filter(p=>site.stock[p.id]>0);
+  if(!inStock.length) return title+'Şu anda stokta ürün görünmüyor.';
+  let items=cat ? inStock.filter(p=>mealType(p)===normalize(cat)) : inStock;
+  const specifics=words.filter(w=>w.length>2 && !categories[w] && !['var','kac','tane','stok','hangi','icin','bir','olan','kalan','daha','urun'].includes(w)
+    && catalogue!.some(p=>normalize(p.name).split(' ').includes(w)));
+  if(specifics.length && (stockQuestion || named)) items=items.filter(p=>specifics.every(w=>normalize(p.name).split(' ').includes(w)));
+  if(!cat && !specifics.length && /var mi/.test(q) && !/stok|urun|yemek|menu/.test(q))
+    return title+'Hangi ürünü aradığını eşleştiremedim. Ürün adını veya kategorisini yazabilirsin.';
+  if(!items.length) {
+    const choices=[...new Set(inStock.map(p=>categories[mealType(p)] || p.cat).filter(Boolean))];
+    return title+(cat || 'Aradığın ürün')+' stokta görünmüyor. Mevcut kategoriler: '+choices.join(', ')+'.';
+  }
+  const prompt=question.replace(/stok\w*/gi,'')+(cat && !key ? ' '+cat : '');
+  if(/ucuz|uygun|hesapli|protein|kalori|kcal|\d+\s*(tl|lira)|oner|icerik|icinde|fiyat/.test(q))
+    return title+answer(prompt,items);
+  if(!named && !cat && !stockQuestion && !follow && !/menu|dolap/.test(q)) return title+answer(question,inStock);
+  return title+items.slice(0,6).map(p=>label(p)+' · '+site.stock[p.id]+' adet').join('\n')+
+    (items.length>6 ? '\nDiğer ürünler için bir kategori yaz.' : '');
 }

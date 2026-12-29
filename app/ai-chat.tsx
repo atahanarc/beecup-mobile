@@ -3,9 +3,13 @@ import { ArrowLeft, Send, Sparkles } from 'lucide-react-native';
 import React, { useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { answer } from '../services/menuAssistant';
+import { db } from '../firebase';
+import { collection, onSnapshot } from 'firebase/firestore';
+import {saleInventory} from '../services/catalogue';
+import {recordFailure} from '../services/diagnostics';
+import { venueReply } from '../services/menuAssistant';
 const INITIAL_MESSAGES = [
-    { id: '1', text: "Merhaba! 🐝 “250 TL altı”, “En ucuz wrap” veya bir ürün adı yaz. Menüden birlikte seçelim.", sender: 'bot' }
+    { id: '1', text: "Hangi dolaba bakalım? Noktanın adını yaz ya da “250 TL altı bowl” diye sor. Ardından “En ucuzu?” diye devam edebilirsin.", sender: 'bot' }
 ];
 
 export default function AIChatScreen() {
@@ -15,11 +19,25 @@ export default function AIChatScreen() {
     const sequence = useRef(1);
     const flatListRef = useRef<FlatList>(null);
 
-    const sendMessage = () => {
-        const question = inputText.trim();
+    const memory = useRef<Parameters<typeof venueReply>[2]>({});
+    const [sites,setSites]=useState<Parameters<typeof venueReply>[1]>(null);
+    const [waiting,setWaiting]=useState(!!db);
+    React.useEffect(()=>{
+        if(!db) return;
+        return onSnapshot(collection(db,'locations'),{includeMetadataChanges:true},snapshot=>{
+            if(snapshot.metadata.fromCache) { setSites(null); return; }
+            setSites(snapshot.docs.map(d=>{
+                const row=d.data();
+                return {id:d.id,name:String(row.name || 'BeeCup'),active:row.status==='active',stock:saleInventory(row)};
+            }));
+            setWaiting(false);
+        },error=>{recordFailure('locations',error);setWaiting(false);setSites(null)});
+    },[]);
+    const sendMessage = (text=inputText) => {
+        const question = text.trim();
         if (!question) return;
         const userMsg = { id: String(++sequence.current), text: question, sender: 'user' };
-        const reply = { id: String(++sequence.current), text: answer(question), sender: 'bot' };
+        const reply = { id: String(++sequence.current), text: venueReply(question,sites,memory.current), sender: 'bot' };
         setMessages(prev => [...prev, userMsg, reply]);
         setInputText('');
     };
@@ -51,7 +69,7 @@ export default function AIChatScreen() {
                 </TouchableOpacity>
                 <View>
                     <Text style={styles.headerTitle}>BeeCup Asistan</Text>
-                    <Text style={styles.headerSub}>Menü rehberi</Text>
+                    <Text style={styles.headerSub}>{sites?'Menü ve dolap stokları':waiting?'Stoklar kontrol ediliyor…':'Stok bilgisi alınamadı'}</Text>
                 </View>
             </View>
 
@@ -69,18 +87,25 @@ export default function AIChatScreen() {
                     onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
                 />
 
+                <FlatList horizontal style={{flexGrow:0,maxHeight:54}} showsHorizontalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:12,gap:8}}
+                    data={['En ucuz bowl','250 TL altı','En yüksek protein',...(sites||[]).filter(s=>s.active).map(s=>s.name)]}
+                    keyExtractor={(_,i)=>String(i)}
+                    renderItem={({item})=><TouchableOpacity style={{backgroundColor:'#EAF1DE',padding:12,borderRadius:22,marginBottom:8}} onPress={()=>sendMessage(item)}>
+                        <Text style={{fontWeight:'600',color:'#284719'}}>{item}</Text>
+                    </TouchableOpacity>}/>
                 <View style={styles.inputContainer}>
                     <TextInput
                         style={styles.input}
-                        placeholder="Ürün veya kategori yaz..."
+                        placeholder="Konum, ürün veya bütçe yaz…"
                         returnKeyType="send"
-                        onSubmitEditing={sendMessage}
+                        onSubmitEditing={()=>sendMessage()}
                         maxLength={300}
                         value={inputText}
                         onChangeText={setInputText}
                         placeholderTextColor="#999"
                     />
-                    <TouchableOpacity style={[styles.sendBtn, !inputText.trim() && { backgroundColor: '#ccc' }]} onPress={sendMessage} disabled={!inputText.trim()}>
+                    <TouchableOpacity style={[styles.sendBtn, !inputText.trim() && { backgroundColor: '#ccc' }]} onPress={()=>sendMessage()} disabled={!inputText.trim()}>
                         <Send size={20} color="#fff" />
                     </TouchableOpacity>
                 </View>

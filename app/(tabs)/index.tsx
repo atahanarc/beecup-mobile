@@ -15,7 +15,9 @@ import { setAssistantMenu } from '../../services/menuAssistant';
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = (width - 48) / 2;
 
+const EMPTY_STOCK:Record<string,number>={};
 const CATEGORIES = [
+  { id: "Tümü", label: "Tümü", Icon: Utensils },
   { id: "Çok Sevilenler", label: "Popüler", Icon: Star },
   { id: "Bowl", label: "Bowl", Icon: Salad },
   { id: "Salata", label: "Salata", Icon: Utensils },
@@ -115,8 +117,11 @@ const HomeHeader = ({ currentUser, currentLocation, router, searchQuery, setSear
 
 
 
-        <View style={{ paddingHorizontal: 20, marginTop: 10 }}>
+        <View style={{ paddingHorizontal: 20, marginTop: 10, flexDirection:'row',alignItems:'center',justifyContent:'space-between' }}>
           <Text style={styles.sectionTitleNoPad}>Kategoriler</Text>
+          <TouchableOpacity onPress={()=>router.push('/ai-chat')} style={styles.assistant}>
+            <Sparkles size={17} color="#ECF39E"/><Text style={{color:'white',fontWeight:'700'}}>Asistan</Text>
+          </TouchableOpacity>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catList}>
           {CATEGORIES.map((cat) => {
@@ -179,7 +184,7 @@ export default function HomeScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const currentLocation = selectedLocationIdParam ? selectedLocationNameParam || 'Seçili Dolap' : 'Konum Seç';
   const selected = selectedLocationIdParam && stock?.id === selectedLocationIdParam ? stock : undefined;
-  const locationInventory = selectedLocationIdParam ? selected?.items ?? {} : null;
+  const locationInventory = selectedLocationIdParam ? selected?.items ?? EMPTY_STOCK : null;
 
   const flatListRef = React.useRef<FlatList>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -202,6 +207,13 @@ export default function HomeScreen() {
 
   useEffect(() => {
     const id = selectedLocationIdParam;
+    setActiveCat(id ? 'Tümü' : 'Çok Sevilenler');
+    setSearchQuery('');
+    flatListRef.current?.scrollToOffset({offset:0,animated:false});
+  },[selectedLocationIdParam]);
+
+  useEffect(()=>{
+    const id=selectedLocationIdParam;
     setStock(undefined);
     if (!id || !db) return;
     return onSnapshot(doc(db,'locations',id), snapshot => {
@@ -241,9 +253,9 @@ export default function HomeScreen() {
   const available = React.useMemo(()=>locationInventory === null ? products :
     products.filter(p=>locationInventory[p.id]>0),[products,locationInventory]);
   useEffect(()=>{
-    setAssistantMenu(loading ? null : available);
+    setAssistantMenu(loading ? null : available,loading || menuError ? null : products,selectedLocationIdParam);
     return ()=>setAssistantMenu(null);
-  },[available,loading]);
+  },[available,loading,menuError,products,selectedLocationIdParam]);
   const filteredProducts = filterMenu(available,activeCat,searchQuery);
   const resetLocation = () => router.replace('/(tabs)');
   const failure = !db ? 'Firebase ayarları eksik veya geçersiz.' : menuError
@@ -278,7 +290,7 @@ export default function HomeScreen() {
         </View>
         <View style={styles.content}>
           <Text style={styles.catText}>{item.cat}</Text>
-          <Text style={styles.title} numberOfLines={1}>{item.name}</Text>
+          <Text style={styles.title} >{item.name}</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={styles.kcalText}>{item.kcal ? '🔥 '+item.kcal+' kcal' : ''}</Text>
             <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#F0F5ED', justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: '#4F772D', fontSize: 16, lineHeight: 18 }}>+</Text></View>
@@ -312,7 +324,7 @@ export default function HomeScreen() {
             numColumns={2}
             columnWrapperStyle={styles.columnWrapper}
             ListHeaderComponent={
-              <HomeHeader
+              <HomeHeader key={selectedLocationIdParam || "all"}
                 currentUser={currentUser}
                 currentLocation={currentLocation}
                 router={router}
@@ -335,8 +347,12 @@ export default function HomeScreen() {
               <View style={{ padding: 40, alignItems: 'center' }}>
                 <Text style={{ color: '#999', textAlign: 'center' }}>
                   {failure || (selectedLocationIdParam && !selected ? 'Stok kontrol ediliyor…' :
-                    locationInventory ? 'Bu dolapta eşleşen ürün yok.' : 'Ürün bulunamadı.')}
+                    locationInventory ? !available.length ? 'Bu dolapta şu an stokta ürün yok.' :
+                      searchQuery ? 'Bu dolapta aramana uygun ürün yok.' : 'Bu kategoride ürün kalmadı.' : 'Ürün bulunamadı.')}
                 </Text>
+                {!failure && available.length>0 && <TouchableOpacity onPress={()=>{setSearchQuery('');setActiveCat('Tümü')}}>
+                  <Text style={{padding:14,color:'#4F772D',fontWeight:'700'}}>Tüm ürünleri göster</Text>
+                </TouchableOpacity>}
                 {failure && db && <TouchableOpacity onPress={()=>setRetry(v=>v+1)}>
                   <Text style={{padding:12,textAlign:'center',color:'#4F772D'}}>Yeniden dene</Text>
                 </TouchableOpacity>}
@@ -346,19 +362,6 @@ export default function HomeScreen() {
         )}
       </KeyboardAvoidingView>
 
-      {/* AI Floating Action Button */}
-      <TouchableOpacity
-        activeOpacity={0.8}
-        onPress={() => router.push('/ai-chat')}
-        style={styles.fab}
-      >
-        <LinearGradient
-          colors={['#132A13', '#4F772D']}
-          style={{ width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center', borderRadius: 30 }}
-        >
-          <Sparkles size={24} color="#ECF39E" />
-        </LinearGradient>
-      </TouchableOpacity>
     </SafeAreaView>
   );
 }
@@ -406,10 +409,10 @@ const styles = StyleSheet.create({
   bannerTitle: { color: '#fff', fontSize: 22, fontWeight: '900' },
   bannerSub: { color: '#ddd', fontSize: 14, fontWeight: '500' },
 
-  catList: { paddingHorizontal: 20, marginTop: 10, marginBottom: 25, gap: 15 },
+  catList: { paddingHorizontal: 20, marginTop: 10, marginBottom: 16, gap: 10 },
   catBtn: { alignItems: 'center', marginRight: 5 },
   catBtnActive: { transform: [{ scale: 1.1 }] },
-  iconCircle: { width: 60, height: 60, borderRadius: 30, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', marginBottom: 8, borderWidth: 1, borderColor: '#f0f0f0', shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 2 },
+  iconCircle: { width: 48, height: 48, borderRadius: 30, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', marginBottom: 8, borderWidth: 1, borderColor: '#f0f0f0', shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 2 },
   iconCircleActive: { backgroundColor: '#4F772D', borderColor: '#4F772D', shadowColor: "#4F772D", shadowOpacity: 0.3, elevation: 5 },
   catLabel: { fontSize: 12, color: '#888', fontWeight: '600' },
   catLabelActive: { color: '#4F772D', fontWeight: 'bold' },
@@ -423,9 +426,9 @@ const styles = StyleSheet.create({
   priceText: { fontSize: 14, fontWeight: '900', color: '#132A13' },
   content: { padding: 12 },
   catText: { fontSize: 10, color: '#90A955', fontWeight: 'bold', textTransform: 'uppercase', marginBottom: 2 },
-  title: { fontSize: 15, fontWeight: 'bold', color: '#132A13', marginBottom: 4 },
+  title: { minHeight:36,lineHeight:18,fontSize: 14, fontWeight: 'bold', color: '#132A13', marginBottom: 4 },
   kcalText: { fontSize: 11, color: '#888' },
-  fab: { position: 'absolute', bottom: 30, right: 20, width: 60, height: 60, borderRadius: 30, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 8, zIndex: 1000 },
+  assistant:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:14,minHeight:44,backgroundColor:'#284719',borderRadius:22},
 
   // Hero Section Styles
   heroContainer: { marginHorizontal: 20, marginBottom: 20, borderRadius: 20, backgroundColor: '#fff', shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 10, elevation: 5 },

@@ -24,3 +24,24 @@ export function sortLocations(rows:RawLocation[], user:Point | null) {
       url:'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(dest) };
   }).sort((a,b)=>a.distanceVal-b.distanceVal);
 }
+
+type Venue = ReturnType<typeof sortLocations>[number];
+export function nearby(rows:RawLocation[], user:Point|null) {
+  const sorted=sortLocations(rows,user);
+  const rank=(v:Venue)=>!v.valid ? 2 : v.status==='active' ? 0 : 1;
+  return sorted.sort((a,b)=>rank(a)-rank(b));
+}
+
+// Keep actual coordinates. Even identical pins can be opened via the group list.
+export function pinGroups(rows:Venue[], span:Point, width:number, height:number) {
+  const groups:{pin:Venue; members:Venue[]}[]=[];
+  for(const pin of rows) {
+    if(!pin.valid) continue;
+    const group=groups.find(g=>
+      Math.abs(pin.latitude-g.pin.latitude)*height < span.latitude*52 &&
+      Math.abs(pin.longitude-g.pin.longitude)*width < span.longitude*52);
+    if(group) group.members.push(pin);
+    else groups.push({pin,members:[pin]});
+  }
+  return groups;
+}

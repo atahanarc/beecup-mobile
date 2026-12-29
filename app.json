@@ -14,6 +14,9 @@
     },
     "ios": {
       "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "BeeBul açıkken yakındaki otomatları ve sana olan mesafelerini göstermek için konumunu kullanırız."
+      },
       "bundleIdentifier": "com.beecup.mobile"
     },
     "android": {
