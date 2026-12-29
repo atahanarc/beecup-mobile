@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nearby,pinGroups} from '../services/locations.ts';
+import {nearby,pinGroups,zoomChanged} from '../services/locations.ts';
 import {venueReply,setAssistantMenu} from '../services/menuAssistant.ts';
 const shops=[
   {id:'1',name:'Gloria Jean’s Coffees',active:true,stock:{w:5}},
@@ -42,4 +42,30 @@ test('closed, unknown and disconnected venues cannot promise stock',()=>{
   assert.match(venueReply('GSÜ',null,{}),/doğrulayamadım/);
   assert.match(venueReply('Kadıköy’de wrap var mı?',shops,{}),/bulamadım/);
   assert.match(venueReply('GSÜ’de gluten alerjim var',shops,{}),/etiket/);
+});
+
+test('Forum after GSÜ uses registered names, addresses or aliases only',()=>{
+  setAssistantMenu(products,products,'2');
+  for(const fields of [{address:'Forum İstanbul AVM'},{aliases:['Forum']},{name:'Forum İstanbul'}]){
+    const sites=[{...shops[0],...fields},shops[1]];
+    const memory={};
+    venueReply('GSÜ',sites,memory);
+    assert.match(venueReply('Forum',sites,memory),/Hindi Wrap/);
+    assert.doesNotMatch(venueReply('Forum’da ne var?',sites,memory),/Galatasaray/);
+  }
+  const memory={};
+  venueReply('GSÜ',shops,memory);
+  assert.match(venueReply('Forum',shops,memory),/eşleştiremedim/);
+  assert.doesNotMatch(venueReply('Peki bowl?',shops,memory),/Galatasaray|Köfte/);
+  assert.match(venueReply('Gloria',shops,memory),/Hindi Wrap/);
+});
+test('ambiguous Forum branches need clarification before a stock reply',()=>{
+  const sites=shops.map(s=>({...s,aliases:['forum']}));
+  assert.match(venueReply('Forum',sites,{}),/Hangi noktayı/);
+});
+test('grouping ignores pan jitter and reacts to zoom',()=>{
+  const span={latitude:0.1,longitude:0.1};
+  assert.equal(zoomChanged(span,{...span,latitude:0.1001}),false);
+  assert.equal(zoomChanged(span,{...span,longitude:0.05}),true);
+  assert.equal(zoomChanged(span,{...span,latitude:0.2}),true);
 });

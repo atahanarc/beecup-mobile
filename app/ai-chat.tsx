@@ -28,7 +28,10 @@ export default function AIChatScreen() {
             if(snapshot.metadata.fromCache) { setSites(null); return; }
             setSites(snapshot.docs.map(d=>{
                 const row=d.data();
-                return {id:d.id,name:String(row.name || 'BeeCup'),active:row.status==='active',stock:saleInventory(row)};
+                return {id:d.id,name:String(row.name || 'BeeCup'),
+                    address:[row.address,row.description,row.district].filter(v=>typeof v==='string').join(' '),
+                    aliases:Array.isArray(row.aliases)?row.aliases.filter((v:unknown)=>typeof v==='string'):[],
+                    active:row.status==='active',stock:saleInventory(row)};
             }));
             setWaiting(false);
         },error=>{recordFailure('locations',error);setWaiting(false);setSites(null)});
@@ -79,6 +82,7 @@ export default function AIChatScreen() {
                 keyboardVerticalOffset={Platform.OS === 'ios' ? 10 : 0}
             >
                 <FlatList
+                    style={{flex:1}}
                     ref={flatListRef}
                     data={messages}
                     renderItem={renderItem}
@@ -87,12 +91,12 @@ export default function AIChatScreen() {
                     onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
                 />
 
-                <FlatList horizontal style={{flexGrow:0,maxHeight:54}} showsHorizontalScrollIndicator={false}
-                    keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:12,gap:8}}
+                <FlatList horizontal style={{flexGrow:0,flexShrink:0,height:54}} showsHorizontalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:12,gap:8,alignItems:"center"}}
                     data={['En ucuz bowl','250 TL altı','En yüksek protein',...(sites||[]).filter(s=>s.active).map(s=>s.name)]}
                     keyExtractor={(_,i)=>String(i)}
-                    renderItem={({item})=><TouchableOpacity style={{backgroundColor:'#EAF1DE',padding:12,borderRadius:22,marginBottom:8}} onPress={()=>sendMessage(item)}>
-                        <Text style={{fontWeight:'600',color:'#284719'}}>{item}</Text>
+                    renderItem={({item})=><TouchableOpacity style={{backgroundColor:'#EAF1DE',paddingHorizontal:14,minHeight:44,justifyContent:'center',borderRadius:22}} onPress={()=>sendMessage(item)}>
+                        <Text numberOfLines={1} style={{fontSize:14,lineHeight:20,fontWeight:'600',color:'#284719'}}>{item}</Text>
                     </TouchableOpacity>}/>
                 <View style={styles.inputContainer}>
                     <TextInput

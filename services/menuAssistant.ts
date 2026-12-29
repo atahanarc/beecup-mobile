@@ -72,32 +72,45 @@ export function answer(question: string, items:Product[]|null=menu): string {
   return label(p) + '\n' + (p.desc || 'Menüde açıklama bulunmuyor.');
 }
 
-type Site={id:string; name:string; active:boolean; stock:Record<string,number>};
-type Memory={site?:string; category?:string};
+type Site={address?:string;aliases?:string[];id:string; name:string; active:boolean; stock:Record<string,number>};
+type Memory={pending?:boolean;site?:string; category?:string};
 const categories:Record<string,string>={wrap:'Wrap',durum:'Wrap',salata:'Salata',bowl:'Bowl',sandvic:'Sandviç',icecek:'İçecek',atistirmalik:'Atıştırmalık'};
-function siteKeys(name:string) {
-  const n=normalize(name);
-  const keys=[n];
+function siteKeys(site:Site) {
+  const n=normalize(site.name);
+  const keys=[n,...(site.aliases||[]).map(normalize)];
+  const address=normalize(site.address);
+  if(/\bforum\b/.test(n) || /\bforum istanbul\b/.test(address)) keys.push('forum','forum istanbul');
+  if(/\bforum istanbul\b/.test(n+' '+address)) keys.push('forum istanbul avm');
   if(/galatasaray|\bgsu\b/.test(n)) keys.push('galatasaray','gsu');
   if(/gloria/.test(n)) keys.push('gloria','gloria jean');
   return keys.filter(Boolean);
 }
 
 export function venueReply(question:string,sites:Site[]|null,memory:Memory) {
-  const q=normalize(question);
+  const q=normalize(question).replace(/\bforum(?:da|dan)\b/g,'forum');
   if(/alerj|allerj|gluten|laktoz|intolerans|capraz bulas|yiyebilir|guvenli mi|haric|olmasin|without|siz\b|suz\b/.test(q)) return answer(question);
   const words=q.split(' ');
   const key=words.find(w=>categories[w]);
   const exact=sites?.filter(s=>normalize(s.name)===q) || [];
-  const matches=exact.length ? exact : sites?.filter(s=>siteKeys(s.name).some(n=>(' '+q+' ').includes(' '+n+' '))) || [];
-  const named=matches.length || /\b(gsu|galatasaray|gloria)\b/.test(q);
+  const matches=exact.length ? exact : sites?.filter(s=>siteKeys(s).some(n=>(' '+q+' ').includes(' '+n+' '))) || [];
+  const named=matches.length || /\b(gsu|galatasaray|gloria|forum)\b/.test(q);
   const stockQuestion=/stok|kaldi|var mi|ne var|neler var|kac tane/.test(q);
+  const unknownPlace=!matches.length && (named || /[a-zçğıöşü]['’](da|de|ta|te)\b/iu.test(question));
+  if(matches.length>1 || unknownPlace) {
+    memory.site=undefined;
+    memory.category=undefined;
+    memory.pending=true;
+    if(!sites) return 'Dolap stoklarını doğrulayamadım. Biraz sonra tekrar dene.';
+    if(matches.length>1) return 'Hangi noktayı kastediyorsun?\n'+matches.map(m=>m.name).join('\n');
+    const gloria=sites.find(s=>normalize(s.name).startsWith('gloria'));
+    if(/\bforum\b/.test(q) && gloria) return 'Forum adını kayıtlı bir noktayla eşleştiremedim. '+gloria.name+' için mi soruyorsun? Öyleyse aşağıdan adını seçebilirsin.';
+    return 'Bu noktayı bulamadım. Aşağıdan bir dolap seçebilirsin.';
+  }
+  if(matches.length) memory.pending=false;
   if(!sites && (named || stockQuestion || selection || memory.site)) return 'Dolap stoklarını doğrulayamadım. Biraz sonra tekrar dene.';
-  if(matches.length>1) return 'Hangi noktayı kastediyorsun?\n'+matches.map(m=>m.name).join('\n');
-  if(!matches.length && /[a-zçğıöşü]['’](da|de|ta|te)\b/iu.test(question)) return 'Bu noktayı bulamadım. Aşağıdan bir dolap seçebilirsin.';
-  if(named && !matches.length) return 'Bu noktayı BeeBul kayıtlarında bulamadım.';
+  if(memory.pending && !/genel menu|tum konumlar/.test(q)) return 'Hangi dolaba bakayım? Aşağıdaki noktalardan birini seçebilirsin.';
   if(/genel menu|tum konumlar/.test(q)) {
-    memory.site=undefined; memory.category=undefined;
+    memory.site=undefined; memory.category=undefined; memory.pending=false;
     return 'Genel menü için ana sayfada konum seçimini kaldırabilirsin.';
   }
   const id=matches[0]?.id || memory.site || selection;

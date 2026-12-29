@@ -1,7 +1,7 @@
 import {recordFailure} from '../../services/diagnostics';
 import * as Location from 'expo-location';
 import { openBrowserAsync } from 'expo-web-browser';
-import { nearby, pinGroups } from '../../services/locations';
+import { nearby, pinGroups, zoomChanged } from '../../services/locations';
 import { useRouter, useFocusEffect, useIsFocused } from 'expo-router';
 import { collection, getDocs } from 'firebase/firestore';
 import { LocateFixed, Navigation, Zap } from 'lucide-react-native';
@@ -12,6 +12,23 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { db } from '../../firebase';
 
 const { width } = Dimensions.get('window');
+const padding={top:100,right:0,bottom:225,left:0};
+const initialRegion={latitude:41.0082,longitude:28.9784,latitudeDelta:0.1,longitudeDelta:0.1};
+type PinGroup=ReturnType<typeof pinGroups>[number];
+const VenuePin=React.memo(function VenuePin({group,active,open}:{
+  group:PinGroup;active:boolean;open:(g:PinGroup)=>void;
+}) {
+  const {pin,members}=group;
+  return <Marker coordinate={{latitude:pin.latitude,longitude:pin.longitude}}
+    accessibilityLabel={members.length>1 ? members.length+' otomat' : pin.name}
+    onPress={()=>open(group)}>
+    <View style={[styles.marker,active && styles.markerActive]}>
+      {members.length>1 ? <Text style={[styles.distText,{width:24,lineHeight:24,textAlign:'center'}]}>{members.length}</Text> :
+        <Image source={require('../../assets/images/icon.png.png')} style={styles.markerIcon}/>}
+    </View>
+  </Marker>;
+});
+
 export default function BeeBulScreen() {
   const router = useRouter();
   const mapRef = useRef<MapView>(null);
@@ -28,8 +45,16 @@ export default function BeeBulScreen() {
   const [span,setSpan]=useState({latitude:0.1,longitude:0.1});
   const [group,setGroup]=useState<string[]>([]);
   const request=useRef(0);
+  const [located,setLocated]=useState(0);
+  const touched=useRef(false);
+  const onMapTouch=React.useCallback(()=>{ touched.current=true; },[]);
+  const updateZoom=React.useCallback((region:typeof initialRegion)=>{
+    const next={latitude:region.latitudeDelta,longitude:region.longitudeDelta};
+    setSpan(old=>zoomChanged(old,next) ? next : old);
+  },[]);
   const manual=useRef('');
   const locations = React.useMemo(()=>nearby(rows,userLocation?.coords || null),[rows,userLocation]);
+  const pins=React.useMemo(()=>pinGroups(locations,span,width,Dimensions.get('window').height*0.58),[locations,span]);
   const refreshData = async () => {
     setFailed(false);
     setLoading(true);
@@ -49,6 +74,7 @@ export default function BeeBulScreen() {
   const locate=React.useCallback(async (explicit=false)=>{
     const ticket=++request.current;
     manual.current='';
+    touched.current=false;
     try {
       let result=await Location.getForegroundPermissionsAsync();
       if(ticket!==request.current) return;
@@ -61,36 +87,39 @@ export default function BeeBulScreen() {
           {text:'Kapat'},{text:'Ayarlar',onPress:()=>void Linking.openSettings()}]);
         return;
       }
-      const here=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
+      const cached=explicit ? null : await Location.getLastKnownPositionAsync({maxAge:15000,requiredAccuracy:75}).catch(()=>null);
+      if(ticket!==request.current) return;
+      const here=cached ?? await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
       if(ticket===request.current) setUserLocation(here);
     } catch {
       if(ticket!==request.current) return;
       setUserLocation(null);
       if(explicit) Alert.alert('Konum alınamadı','Adres listesinden seçim yapabilirsin.');
+    } finally {
+      if(ticket===request.current) setLocated(ticket);
     }
   },[]);
   useFocusEffect(React.useCallback(()=>{
-    setUserLocation(null);
     void locate();
     return ()=>{ request.current++; setGroup([]); };
   },[locate]));
   useEffect(()=>{ void refreshData(); },[]);
   useEffect(()=>{
-    if(!focused || !locations.length || (!ready && Platform.OS==='ios')) return;
+    if(located!==request.current || !focused || !locations.length || (!ready && Platform.OS==='ios')) return;
     const index=Math.max(0,locations.findIndex(l=>l.id===manual.current));
     setSelectedIndex(index);
     flatListRef.current?.scrollToOffset({offset:index*width,animated:false});
     const first=locations[index];
-    if(!first.valid) return;
+    if(!first.valid || touched.current || manual.current) return;
     const point={latitude:first.latitude,longitude:first.longitude};
     if(userLocation && !manual.current && first.distanceVal>0.25) {
       const {latitude,longitude}=userLocation.coords;
-      mapRef.current?.fitToCoordinates([point,{latitude,longitude}],{animated:true,edgePadding:{top:42,bottom:42,left:46,right:46}});
-    } else mapRef.current?.animateToRegion({...point,latitudeDelta:0.009,longitudeDelta:0.009},350);
-  },[locations,ready,focused,userLocation]);
+      mapRef.current?.fitToCoordinates([point,{latitude,longitude}],{animated:false,edgePadding:{top:42,bottom:42,left:46,right:46}});
+    } else mapRef.current?.animateToRegion({...point,latitudeDelta:0.009,longitudeDelta:0.009},180);
+  },[locations,ready,focused,userLocation,located]);
 
-  const snapToLocation = (index: number, data = locations) => {
-    const loc = data[index];
+  const snapToLocation = React.useCallback((index: number) => {
+    const loc = locations[index];
     if (!loc || !mapRef.current) return;
     manual.current=loc.id;
     if (!loc.valid) { setSelectedIndex(index); return; }
@@ -100,9 +129,17 @@ export default function BeeBulScreen() {
       longitude: Number(loc.longitude),
       latitudeDelta: 0.01,
       longitudeDelta: 0.01,
-    }, 1000); // 1s duration for smooth slide
+    }, 220);
     setSelectedIndex(index);
-  };
+  },[locations]);
+
+  const openPin=React.useCallback(({pin,members}:PinGroup)=>{
+    if(members.length>1) return setGroup(members.map(m=>m.id));
+    const index=locations.indexOf(pin);
+    if(index<0) return;
+    flatListRef.current?.scrollToOffset({offset:index*width,animated:false});
+    snapToLocation(index);
+  },[locations,snapToLocation]);
 
   const onMomentumScrollEnd = (e: any) => {
     const x = e.nativeEvent.contentOffset.x;
@@ -116,43 +153,7 @@ export default function BeeBulScreen() {
     Linking.openURL(url).catch(()=>Alert.alert('Yol tarifi açılamadı.'));
   }
 
-  // The Android build has no paid Maps SDK key. Reuse the web map and
-  // route directly to Google Maps from each native venue row.
-  if (Platform.OS !== 'ios') return (
-    <SafeAreaView edges={['top','left','right']} style={styles.listPage}>
-      <View style={styles.listTop}>
-        <Text style={styles.headerTitle}>BeeBul</Text>
-        <TouchableOpacity accessibilityLabel="Yakınımdakileri sırala" style={styles.myLocBtn} onPress={()=>void locate(true)}>
-          <LocateFixed size={22} color="#132A13"/>
-        </TouchableOpacity>
-      </View>
-      <TouchableOpacity style={styles.mapLink} onPress={()=>openBrowserAsync('https://www.beecupco.com/beebul')
-        .catch(()=>Alert.alert('Harita açılamadı.'))}>
-        <Navigation color="#ECF39E" size={20}/>
-        <Text style={styles.selectBtnText}>Haritayı aç</Text>
-      </TouchableOpacity>
-      <FlatList data={locations} keyExtractor={item=>item.id} refreshing={loading} onRefresh={refreshData}
-        ListEmptyComponent={loading ? <ActivityIndicator color="#4F772D"/> :
-          <Text style={styles.cardAddress}>{failed ? 'Konumlar yüklenemedi. Yenilemek için aşağı çek.' : 'Listede kayıtlı konum yok.'}</Text>}
-        renderItem={({item})=><View style={styles.listCard}>
-          <View style={styles.listRow}>
-            <Text style={[styles.cardTitle,{flex:1}]}>{item.name}</Text>
-            {!!item.distance && <Text style={styles.distText}>{item.distance}</Text>}
-          </View>
-          <Text style={styles.cardAddress}>{item.address}</Text>
-          <View style={styles.listRow}>
-            <TouchableOpacity style={styles.routeBtn} onPress={()=>openMaps(item.url)}>
-              <Navigation size={18} color="#36551F"/><Text style={styles.distText}>Yol tarifi</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.selectBtn} onPress={()=>router.push({
-              pathname:'/(tabs)',params:{selectedLocationId:item.id,selectedLocationName:item.name}
-            })}><Text style={styles.selectBtnText}>Seç</Text></TouchableOpacity>
-          </View>
-        </View>}/>
-    </SafeAreaView>
-  );
-
-  const renderCard = ({ item }: { item: any }) => (
+  const renderCard = React.useCallback(({ item }: { item: any }) => (
     <View style={styles.cardContainer}>
       <TouchableOpacity
         style={styles.card}
@@ -202,6 +203,42 @@ export default function BeeBulScreen() {
         </View>
       </TouchableOpacity>
     </View>
+  ),[router]);
+
+  // The Android build has no paid Maps SDK key. Reuse the web map and
+  // route directly to Google Maps from each native venue row.
+  if (Platform.OS !== 'ios') return (
+    <SafeAreaView edges={['top','left','right']} style={styles.listPage}>
+      <View style={styles.listTop}>
+        <Text style={styles.headerTitle}>BeeBul</Text>
+        <TouchableOpacity accessibilityLabel="Yakınımdakileri sırala" style={styles.myLocBtn} onPress={()=>void locate(true)}>
+          <LocateFixed size={22} color="#132A13"/>
+        </TouchableOpacity>
+      </View>
+      <TouchableOpacity style={styles.mapLink} onPress={()=>openBrowserAsync('https://www.beecupco.com/beebul')
+        .catch(()=>Alert.alert('Harita açılamadı.'))}>
+        <Navigation color="#ECF39E" size={20}/>
+        <Text style={styles.selectBtnText}>Haritayı aç</Text>
+      </TouchableOpacity>
+      <FlatList data={locations} keyExtractor={item=>item.id} refreshing={loading} onRefresh={refreshData}
+        ListEmptyComponent={loading ? <ActivityIndicator color="#4F772D"/> :
+          <Text style={styles.cardAddress}>{failed ? 'Konumlar yüklenemedi. Yenilemek için aşağı çek.' : 'Listede kayıtlı konum yok.'}</Text>}
+        renderItem={({item})=><View style={styles.listCard}>
+          <View style={styles.listRow}>
+            <Text style={[styles.cardTitle,{flex:1}]}>{item.name}</Text>
+            {!!item.distance && <Text style={styles.distText}>{item.distance}</Text>}
+          </View>
+          <Text style={styles.cardAddress}>{item.address}</Text>
+          <View style={styles.listRow}>
+            <TouchableOpacity style={styles.routeBtn} onPress={()=>openMaps(item.url)}>
+              <Navigation size={18} color="#36551F"/><Text style={styles.distText}>Yol tarifi</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.selectBtn} onPress={()=>router.push({
+              pathname:'/(tabs)',params:{selectedLocationId:item.id,selectedLocationName:item.name}
+            })}><Text style={styles.selectBtnText}>Seç</Text></TouchableOpacity>
+          </View>
+        </View>}/>
+    </SafeAreaView>
   );
 
   return (
@@ -219,33 +256,14 @@ export default function BeeBulScreen() {
         onMapReady={()=>setReady(true)}
         rotateEnabled={false}
         pitchEnabled={false}
-        onRegionChangeComplete={r=>setSpan({latitude:r.latitudeDelta,longitude:r.longitudeDelta})}
+        onTouchStart={onMapTouch}
+        onRegionChangeComplete={updateZoom}
         showsUserLocation={focused && !!userLocation}
         showsMyLocationButton={false}
-        initialRegion={{
-          latitude: 41.0082,
-          longitude: 28.9784, // Istanbul Default
-          latitudeDelta: 0.1,
-          longitudeDelta: 0.1,
-        }}
-        mapPadding={{ top: 100, right: 0, bottom: 225, left: 0 }}
+        initialRegion={initialRegion}
+        mapPadding={padding}
       >
-        {pinGroups(locations,span,width,Dimensions.get('window').height*0.58).map(({pin,members})=>(
-          <Marker key={pin.id+'-'+members.length}
-            coordinate={{latitude:pin.latitude,longitude:pin.longitude}}
-            accessibilityLabel={members.length>1 ? members.length+' otomat' : pin.name}
-            onPress={()=>{
-              if(members.length>1) return setGroup(members.map(m=>m.id));
-              const index=locations.indexOf(pin);
-              flatListRef.current?.scrollToOffset({offset:index*width,animated:false});
-              snapToLocation(index);
-            }}>
-            <View style={[styles.marker,members.includes(locations[selectedIndex]) && styles.markerActive]}>
-              {members.length>1 ? <Text style={[styles.distText,{width:24,lineHeight:24,textAlign:'center'}]}>{members.length}</Text> :
-                <Image source={require('../../assets/images/icon.png.png')} style={styles.markerIcon}/>}
-            </View>
-          </Marker>
-        ))}
+        {pins.map(g=><VenuePin key={g.pin.id} group={g} active={g.members.includes(locations[selectedIndex])} open={openPin}/>)}
       </MapView>
 
       {/* Top Header */}
@@ -293,9 +311,9 @@ export default function BeeBulScreen() {
           data={locations}
           renderItem={renderCard}
           horizontal
+          initialNumToRender={2}
+          windowSize={3}
           pagingEnabled
-          snapToInterval={width}
-          snapToAlignment="start"
           decelerationRate="fast"
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ paddingHorizontal: 0 }}

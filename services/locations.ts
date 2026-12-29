@@ -45,3 +45,9 @@ export function pinGroups(rows:Venue[], span:Point, width:number, height:number)
   }
   return groups;
 }
+
+// Panning changes the center, not the grouping radius. Ignore MapKit rounding noise.
+export function zoomChanged(old:Point,next:Point) {
+  return next.latitude>0 && next.longitude>0 &&
+    (Math.abs(next.latitude/old.latitude-1)>0.06 || Math.abs(next.longitude/old.longitude-1)>0.06);
+}
