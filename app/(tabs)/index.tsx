@@ -192,6 +192,7 @@ export default function HomeScreen() {
 
   // 0. Auth Listener
   useEffect(() => {
+    if (!auth) { setAuthLoading(false); return; }
     const unsub = onAuthStateChanged(auth, (user) => {
       setCurrentUser(user);
       setAuthLoading(false);
@@ -336,7 +337,7 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F7F9F4" />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
@@ -372,7 +373,7 @@ export default function HomeScreen() {
             ListEmptyComponent={
               <View style={{ padding: 40, alignItems: 'center' }}>
                 <Text style={{ color: '#999', textAlign: 'center' }}>
-                  {locationInventory ? "Bu dolapta bu kategoride ürün kalmamış. 😔" : "Ürün bulunamadı."}
+                  {!db ? "Firebase bağlantısı kurulamadı. Menü için proje ayarlarını kontrol et." : locationInventory ? "Bu dolapta bu kategoride ürün kalmamış. 😔" : "Ürün bulunamadı."}
                 </Text>
               </View>
             }

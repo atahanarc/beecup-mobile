@@ -144,6 +144,7 @@ export default function ProfileScreen() {
   ]);
 
   useEffect(() => {
+    if (!auth || !db) { setLoading(false); return; }
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
@@ -202,6 +203,7 @@ export default function ProfileScreen() {
   };
 
   const handleLogin = async () => {
+    if (!auth || !db) { Alert.alert("Firebase bağlantısı kurulamadı."); return; }
     if (!email || !password) return setErrorMsg("Lütfen tüm alanları doldurun.");
     setAuthLoading(true);
     setErrorMsg(null);
@@ -215,6 +217,7 @@ export default function ProfileScreen() {
   };
 
   const handleRegister = async () => {
+    if (!auth || !db) { Alert.alert("Firebase bağlantısı kurulamadı."); return; }
     if (!email || !password || !fullName || !phone) return setErrorMsg("Lütfen zorunlu alanları doldurun.");
     if (!isPasswordValid) return setErrorMsg("Şifreniz kurallara uymuyor.");
     if (!agreeTerms || !agreeKvkk) return setErrorMsg("Üyelik sözleşmelerini kabul etmelisiniz.");

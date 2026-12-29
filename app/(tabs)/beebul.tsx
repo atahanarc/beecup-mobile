@@ -247,7 +247,7 @@ export default function BeeBulScreen() {
         <FlatList
           ListEmptyComponent={!loading ? <TouchableOpacity style={styles.listCard} onPress={refreshData}>
             <Text style={styles.cardAddress}>{failed ? 'Konumlar yüklenemedi. Yeniden dene.' : 'Listede kayıtlı konum yok.'}</Text>
-          </TouchableOpacity> : null}
+          </TouchableOpacity> : undefined}
           getItemLayout={(_,index)=>({length:width,offset:width*index,index})}
           ref={flatListRef}
           data={locations}
@@ -276,7 +276,7 @@ const styles = StyleSheet.create({
   routeBtn:{minHeight:44,flexDirection:'row',alignItems:'center',gap:7,paddingHorizontal:4},
   container: { flex: 1, backgroundColor: '#F0F0F0' },
   map: { width: '100%', height: '100%' },
-  loadingOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(255,255,255,0.7)', justifyContent: 'center', alignItems: 'center', zIndex: 999 },
+  loadingOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(255,255,255,0.7)', justifyContent: 'center', alignItems: 'center', zIndex: 999 },
 
   topHeader: { position: 'absolute', top: 0, left: 0, right: 0, padding: 20, flexDirection: 'row', justifyContent: 'space-between' },
   headerGlass: { backgroundColor: 'rgba(255,255,255,0.9)', paddingHorizontal: 15, paddingVertical: 10, borderRadius: 20, shadowColor: '#000', shadowOpacity: 0.1, elevation: 5 },

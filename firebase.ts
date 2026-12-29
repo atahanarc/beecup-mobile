@@ -28,7 +28,8 @@ let app: any;
 let auth: any;
 let db: any;
 
-try {
+if (firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId) {
+  try {
     if (getApps().length === 0) {
         app = initializeApp(firebaseConfig);
 
@@ -47,8 +48,9 @@ try {
     }
 
     db = getFirestore(app);
-} catch (error) {
+  } catch (error) {
     console.error("Firebase Initialization Error:", error);
+  }
 }
 
 export { app, auth, db };

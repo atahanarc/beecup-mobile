@@ -29,7 +29,7 @@ export default function QRScreen() {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#000" />
+      <StatusBar barStyle="light-content" />
 
       {/* ÜST SEKME (SADECE 2 SEÇENEK) */}
       <View style={styles.toggleContainer}>
