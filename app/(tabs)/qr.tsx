@@ -1,13 +1,13 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
-import { CreditCard, Flashlight, RefreshCw, ScanLine } from 'lucide-react-native';
+import { Flashlight, ScanLine } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Dimensions, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import QRCode from 'react-native-qrcode-svg';
+import { useIsFocused } from 'expo-router';
 
 const { width } = Dimensions.get('window');
 
 export default function QRScreen() {
-  const [mode, setMode] = useState<'scan' | 'show'>('scan'); 
+  const focused = useIsFocused();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanned, setScanned] = useState(false);
   const [torch, setTorch] = useState(false);
@@ -16,35 +16,19 @@ export default function QRScreen() {
   if (!permission.granted) {
     return (
       <View style={styles.permContainer}>
-        <Text style={styles.permText}>Ödeme yapmak için kamera izni gerekiyor.</Text>
+        <Text style={styles.permText}>QR okumak için kamera izni gerekiyor. Ödeme henüz kullanılamıyor.</Text>
         <TouchableOpacity style={styles.permBtn} onPress={requestPermission}><Text style={styles.permBtnText}>İzin Ver</Text></TouchableOpacity>
       </View>
     );
   }
 
-  const handleBarCodeScanned = ({ data }: { data: string }) => {
-    setScanned(true);
-    alert(`💳 ÖDEME BAŞARILI!\n\nOtomat: ${data}\nTutar: ₺185.00\n\nAfiyet olsun!`);
-  };
+  const handleBarCodeScanned = () => setScanned(true);
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
 
-      {/* ÜST SEKME (SADECE 2 SEÇENEK) */}
-      <View style={styles.toggleContainer}>
-        <TouchableOpacity style={[styles.toggleBtn, mode === 'scan' && styles.toggleBtnActive]} onPress={() => {setMode('scan'); setScanned(false);}}>
-          <ScanLine size={18} color={mode === 'scan' ? '#4F772D' : '#fff'} />
-          <Text style={[styles.toggleText, mode === 'scan' && styles.toggleTextActive]}>Ödeme Yap (Tara)</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity style={[styles.toggleBtn, mode === 'show' && styles.toggleBtnActive]} onPress={() => setMode('show')}>
-          <CreditCard size={18} color={mode === 'show' ? '#4F772D' : '#fff'} />
-          <Text style={[styles.toggleText, mode === 'show' && styles.toggleTextActive]}>Cüzdan (Göster)</Text>
-        </TouchableOpacity>
-      </View>
-
-      {mode === 'scan' ? (
+      {focused && (
         <CameraView
           style={styles.camera}
           facing="back"
@@ -54,8 +38,8 @@ export default function QRScreen() {
         >
           <View style={styles.overlay}>
             <View style={styles.topMessage}>
-              <Text style={styles.scanTitle}>Ödeme Yap</Text>
-              <Text style={styles.scanSubtitle}>Otomat ekranındaki QR kodu okutun</Text>
+              <Text style={styles.scanTitle}>{scanned ? 'QR okundu' : 'QR Tara'}</Text>
+              <Text style={styles.scanSubtitle}>Ödeme kapalı. Bu işlem ücret almaz.</Text>
             </View>
             
             <View style={styles.focusAreaContainer}>
@@ -81,19 +65,6 @@ export default function QRScreen() {
             </View>
           </View>
         </CameraView>
-      ) : (
-        <View style={styles.showContainer}>
-            <View style={styles.card}>
-                <View style={styles.cardHeader}>
-                    <Text style={styles.cardTitle}>BeeCup ID</Text>
-                    <RefreshCw size={20} color="#4F772D" />
-                </View>
-                <View style={styles.qrWrapper}>
-                    <QRCode value="USER_ID_123" size={200} color="#132A13" backgroundColor="white" />
-                </View>
-                <Text style={styles.cardFooterText}>Otomatın okuyucusuna tutun</Text>
-            </View>
-        </View>
       )}
     </View>
   );

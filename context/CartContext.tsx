@@ -9,18 +9,19 @@ export const CartProvider = ({ children }: any) => {
   const addToCart = (product: any) => {
     // Ürün zaten sepette mi kontrol et? Varsa adet artır, yoksa ekle mantığı eklenebilir.
     // Şimdilik direkt ekliyoruz.
-    setCart([...cart, { ...product, cartId: Math.random().toString() }]);
+    const item = { ...product, cartId: Math.random().toString() };
+    setCart((prev:any[]) => [...prev, item]);
   };
 
   const removeFromCart = (cartId: string) => {
-    setCart(cart.filter(item => item.cartId !== cartId));
+    setCart((prev:any[])=>prev.filter(item => item.cartId !== cartId));
   };
 
   const clearCart = () => {
     setCart([]);
   };
 
-  const totalAmount = cart.reduce((sum, item) => sum + Number(item.price), 0);
+  const totalAmount = cart.reduce((sum, item) => sum + Math.round(Number(item.price)*100), 0) / 100;
 
   return (
     <CartContext.Provider value={{ cart, addToCart, removeFromCart, clearCart, totalAmount }}>

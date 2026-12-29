@@ -1,3 +1,4 @@
+import { recordFailure } from '../services/diagnostics';
 import { Image, type ImageProps } from 'expo-image';
 import { useState } from 'react';
 import { resolveImageUrl } from '../services/productImage';
@@ -10,5 +11,5 @@ export function ProductPhoto({ uri, ...props }: Omit<ImageProps, 'source'> & { u
   const fallback = !url || failed === url;
   return <Image {...props} source={fallback ? logo : {uri: url}}
     recyclingKey={url || 'logo'} contentFit={fallback ? 'contain' : props.contentFit || 'cover'}
-    onError={fallback ? undefined : () => setFailed(url)} />;
+    onError={fallback ? undefined : () => { recordFailure('image'); setFailed(url); }} />;
 }

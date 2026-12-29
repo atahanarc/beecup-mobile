@@ -1,8 +1,10 @@
+import {filterMenu, productFromPanel, saleInventory, type Product} from '../../services/catalogue';
+import {recordFailure} from '../../services/diagnostics';
 import { ProductPhoto } from '../../components/ProductPhoto';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import { collection, doc, onSnapshot, getDocs } from 'firebase/firestore';
 import { Apple, Bell, ChevronDown, Coffee, MapPin, Salad, Sandwich, Search, Sparkles, Star, Utensils, X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Dimensions, FlatList, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -72,9 +74,9 @@ const HomeHeader = ({ currentUser, currentLocation, router, searchQuery, setSear
               style={[styles.heroImage, currentUser && { borderBottomLeftRadius: 20, borderBottomRightRadius: 20, height: 160 }]}
             >
               <LinearGradient colors={['transparent', 'rgba(0,0,0,0.8)']} style={styles.heroOverlay}>
-                <View style={styles.promoBadge}><Text style={styles.promoText}>%20 İNDİRİM</Text></View>
+                <View style={styles.promoBadge}><Text style={styles.promoText}>BeeCup</Text></View>
                 <Text style={styles.bannerTitle}>Sağlıklı Başlangıç</Text>
-                <Text style={styles.bannerSub}>İlk siparişine özel indirim seni bekliyor.</Text>
+                <Text style={styles.bannerSub}>Menüyü keşfet, sana uygun öğünü seç.</Text>
               </LinearGradient>
             </ImageBackground>
 
@@ -145,9 +147,9 @@ const HomeHeader = ({ currentUser, currentLocation, router, searchQuery, setSear
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 15 }}>
         <Text style={styles.sectionTitleNoPad}>
-          {searchQuery ? "Arama Sonuçları" : (activeCat === "Çok Sevilenler" ? "Popüler Lezzetler" : `${activeCat} Menüsü`)}
+          {searchQuery ? "Arama Sonuçları" : (activeCat === "Çok Sevilenler" ? "Popüler Lezzetler" : activeCat === "Tümü" ? "Tüm Ürünler" : `${activeCat} Menüsü`)}
         </Text>
-        <TouchableOpacity onPress={() => { setSearchQuery(""); setActiveCat("Çok Sevilenler"); }}><Text style={{ color: '#4F772D', fontWeight: 'bold', fontSize: 12 }}>Tümü</Text></TouchableOpacity>
+        <TouchableOpacity onPress={() => { setSearchQuery(""); setActiveCat("Tümü"); }}><Text style={{ color: '#4F772D', fontWeight: 'bold', fontSize: 12 }}>Tümü</Text></TouchableOpacity>
       </View>
     </View>
   );
@@ -167,14 +169,17 @@ export default function HomeScreen() {
   const selectedLocationIdParam = Array.isArray(params.selectedLocationId) ? params.selectedLocationId[0] : params.selectedLocationId;
   const selectedLocationNameParam = Array.isArray(params.selectedLocationName) ? params.selectedLocationName[0] : params.selectedLocationName;
 
-  const [products, setProducts] = useState<any[]>([]);
-  const [filteredProducts, setFilteredProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [menuError, setMenuError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [stock, setStock] = useState<{id:string; items:Record<string,number>; error?:string}>();
 
   const [activeCat, setActiveCat] = useState("Çok Sevilenler");
   const [searchQuery, setSearchQuery] = useState("");
-  const [currentLocation, setCurrentLocation] = useState("Konum Seç");
-  const [locationInventory, setLocationInventory] = useState<any>(null);
+  const currentLocation = selectedLocationIdParam ? selectedLocationNameParam || 'Seçili Dolap' : 'Konum Seç';
+  const selected = selectedLocationIdParam && stock?.id === selectedLocationIdParam ? stock : undefined;
+  const locationInventory = selectedLocationIdParam ? selected?.items ?? {} : null;
 
   const flatListRef = React.useRef<FlatList>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -195,88 +200,54 @@ export default function HomeScreen() {
     }
   };
 
-  // 1. Lokasyon Seçimi Değişince Stokları Çek
   useEffect(() => {
-    const fetchInventory = async () => {
-      if (selectedLocationIdParam) {
-        setLoading(true);
-        setCurrentLocation(selectedLocationNameParam || "Seçili Dolap");
-        try {
-          const locDoc = await getDoc(doc(db, "locations", selectedLocationIdParam));
-          if (locDoc.exists()) {
-            const data = locDoc.data();
-            setLocationInventory(data.inventory || {});
-          } else {
-            setLocationInventory({});
-          }
-        } catch (e) {
-          console.error("Stok çekme hatası:", e);
-        } finally {
-          setLoading(false);
-        }
-      } else {
-        setLocationInventory(null);
-        setCurrentLocation("Konum Seç");
-      }
-    };
-    fetchInventory();
-  }, [selectedLocationIdParam, selectedLocationNameParam]);
+    const id = selectedLocationIdParam;
+    setStock(undefined);
+    if (!id || !db) return;
+    return onSnapshot(doc(db,'locations',id), snapshot => {
+      const data = snapshot.data();
+      const error = !data ? 'Bu konum bulunamadı.' : data.status === 'maintenance'
+        ? 'Bu otomat bakımda.' : data.status !== 'active' ? 'Bu otomat satışa kapalı.' : undefined;
+      setStock({id,items:saleInventory(data),error});
+    }, error => {
+      recordFailure('inventory',error);
+      setStock({id,items:{},error:'Stok bilgisi alınamadı.'});
+    });
+  }, [selectedLocationIdParam,retry]);
 
-  // 2. Ürünleri Çek
   useEffect(() => {
+    if (!db) { setLoading(false); return; }
     let active = true;
-    setAssistantMenu(null);
-    const fetchData = async () => {
-      try {
-        if (!db) {
-          setAssistantMenu([]);
-          return;
-        }
-        const snap = await getDocs(collection(db, "products"));
-        const data = snap.docs.map((doc: any) => ({ id: doc.id, ...doc.data() }));
-        if (!active) return;
-        setProducts(data);
-        setAssistantMenu(data);
-      } catch {
-        if (active) setAssistantMenu([]);
-      } finally {
-        if (active) setLoading(false);
-      }
-    };
-    fetchData();
-    return () => { active = false; };
-  }, []);
-
-  // 3. Filtreleme ve Arama
-  useEffect(() => {
-    let result = products;
-    if (locationInventory !== null) {
-      result = result.filter((p: any) => {
-        const stock = locationInventory[p.id];
-        return stock && stock > 0;
+    setLoading(true);
+    setMenuError(false);
+    getDocs(collection(db,'products')).then(snapshot=>{
+      if (!active) return;
+      const rows = snapshot.docs.flatMap(d=>{
+        const item = productFromPanel(d.id,d.data());
+        if (!item) recordFailure('record');
+        return item ? [item] : [];
       });
-    }
-    if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter((p: any) =>
-        p.name.toLowerCase().includes(q) ||
-        p.cat.toLowerCase().includes(q) ||
-        (p.tags && p.tags.some((t: string) => t.toLowerCase().includes(q)))
-      );
-    } else {
-      if (activeCat === "Çok Sevilenler") {
-        result = result.filter((p: any) => p.isPopular);
-      } else {
-        result = result.filter((p: any) => p.cat === activeCat);
-      }
-    }
-    setFilteredProducts(result);
-  }, [activeCat, products, searchQuery, locationInventory]);
+      setProducts(rows);
+      setMenuError(!snapshot.empty && !rows.length);
+    }).catch(error=>{
+      if (!active) return;
+      recordFailure('catalogue',error);
+      setProducts([]);
+      setMenuError(true);
+    }).finally(()=>{ if(active) setLoading(false); });
+    return ()=>{active=false;};
+  }, [retry]);
 
-  const resetLocation = () => {
-    router.replace("/(tabs)");
-    setLocationInventory(null);
-  };
+  const available = React.useMemo(()=>locationInventory === null ? products :
+    products.filter(p=>locationInventory[p.id]>0),[products,locationInventory]);
+  useEffect(()=>{
+    setAssistantMenu(loading ? null : available);
+    return ()=>setAssistantMenu(null);
+  },[available,loading]);
+  const filteredProducts = filterMenu(available,activeCat,searchQuery);
+  const resetLocation = () => router.replace('/(tabs)');
+  const failure = !db ? 'Firebase ayarları eksik veya geçersiz.' : menuError
+    ? 'Menü yüklenemedi.' : selected?.error;
 
   const renderItem = ({ item }: { item: any }) => {
     const stockQty = locationInventory ? locationInventory[item.id] : null;
@@ -285,7 +256,8 @@ export default function HomeScreen() {
         router.push({
           pathname: "/product/[id]",
           params: {
-            ...item,
+            id:item.id,name:item.name,price:item.price,cat:item.cat,kcal:item.kcal,
+            desc:item.desc,ingredients:item.ingredients,imgPackaged:item.imgPackaged,imgPlated:item.imgPlated,
             stockQty: stockQty !== null ? stockQty : undefined
           }
         });
@@ -308,7 +280,7 @@ export default function HomeScreen() {
           <Text style={styles.catText}>{item.cat}</Text>
           <Text style={styles.title} numberOfLines={1}>{item.name}</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={styles.kcalText}>🔥 {item.kcal} kcal</Text>
+            <Text style={styles.kcalText}>{item.kcal ? '🔥 '+item.kcal+' kcal' : ''}</Text>
             <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#F0F5ED', justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: '#4F772D', fontSize: 16, lineHeight: 18 }}>+</Text></View>
           </View>
         </View>
@@ -362,8 +334,12 @@ export default function HomeScreen() {
             ListEmptyComponent={
               <View style={{ padding: 40, alignItems: 'center' }}>
                 <Text style={{ color: '#999', textAlign: 'center' }}>
-                  {!db ? "Firebase bağlantısı kurulamadı. Menü için proje ayarlarını kontrol et." : locationInventory ? "Bu dolapta bu kategoride ürün kalmamış. 😔" : "Ürün bulunamadı."}
+                  {failure || (selectedLocationIdParam && !selected ? 'Stok kontrol ediliyor…' :
+                    locationInventory ? 'Bu dolapta eşleşen ürün yok.' : 'Ürün bulunamadı.')}
                 </Text>
+                {failure && db && <TouchableOpacity onPress={()=>setRetry(v=>v+1)}>
+                  <Text style={{padding:12,textAlign:'center',color:'#4F772D'}}>Yeniden dene</Text>
+                </TouchableOpacity>}
               </View>
             }
           />

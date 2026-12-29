@@ -9,7 +9,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "iphone": "expo login --no-browser && expo start --go --tunnel expo"
+    "iphone": "npm run config:check && expo login --no-browser && expo start --go --tunnel expo",
+    "config:check": "node scripts/firebase.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@babel/runtime": "^7.28.4",
@@ -41,7 +43,6 @@
     "expo-system-ui": "~58.0.7",
     "expo-web-browser": "~58.1.0",
     "firebase": "^12.7.0",
-    "i18n-js": "^4.5.1",
     "lucide-react-native": "^0.554.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -49,7 +50,6 @@
     "react-native-calendars": "^1.1314.0",
     "react-native-gesture-handler": "~3.3.0",
     "react-native-maps": "1.29.11",
-    "react-native-qrcode-svg": "^6.3.20",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
@@ -59,7 +59,6 @@
   },
   "devDependencies": {
     "@types/react": "~19.3.0",
-    "babel-plugin-inline-dotenv": "^1.7.0",
     "babel-preset-expo": "^58.0.0",
     "eslint": "^9.25.0",
     "eslint-config-expo": "^58.0.0",

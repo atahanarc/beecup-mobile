@@ -29,12 +29,12 @@ export default function ProductDetail() {
   };
 
   const stockQty = params.stockQty ? Number(params.stockQty) : null;
-  const isOutOfStock = stockQty !== null && stockQty <= 0;
+  const isOutOfStock = !Number.isFinite(product.price) || product.price <= 0 || (stockQty !== null && stockQty <= 0);
 
   const currentImage = isPlated ? product.imgPlated : product.imgPackaged;
 
   const handleOrder = () => {
-    if (isOutOfStock) return;
+    if (isOutOfStock || showToast) return;
 
     // 1. Titreşim
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -88,7 +88,7 @@ export default function ProductDetail() {
             <Text style={styles.price}>₺{product.price}</Text>
           </View>
           <View style={styles.statsRow}>
-            <View style={styles.statBadge}><Text style={styles.statText}>🔥 {product.kcal} kcal</Text></View>
+            {!!product.kcal && <View style={styles.statBadge}><Text style={styles.statText}>🔥 {product.kcal} kcal</Text></View>}
             <View style={[styles.statBadge, { backgroundColor: '#E3F2FD' }]}><Text style={[styles.statText, { color: '#1565C0' }]}>⚡ {product.cat}</Text></View>
           </View>
           <View style={styles.divider} />

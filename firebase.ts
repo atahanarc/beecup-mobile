@@ -1,57 +1,47 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getApp, getApps, initializeApp } from 'firebase/app';
-import * as FirebaseAuth from 'firebase/auth'; // Tüm modülü al
-import { getAuth, initializeAuth } from 'firebase/auth';
+import * as FirebaseAuth from 'firebase/auth';
+import { getAuth, initializeAuth, type Persistence } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
+import { inspect } from './services/firebaseConfig';
+import { recordFailure } from './services/diagnostics';
 
-// TypeScript tanım dosyasında eksik olan fonksiyonu 'any' cast ile alıyoruz.
-// Bu sayede kırmızı çizgi çıkmıyor ama kod çalışıyor.
-const { getReactNativePersistence } = FirebaseAuth as any;
-
-const firebaseConfig = {
-    apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
-    authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
-    projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
-    storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
-    messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-    appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID
+// Keep static access for Metro's EXPO_PUBLIC_ inlining.
+const settings = {
+  API_KEY: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
+  AUTH_DOMAIN: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  PROJECT_ID: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID,
+  STORAGE_BUCKET: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  MESSAGING_SENDER_ID: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  APP_ID: process.env.EXPO_PUBLIC_FIREBASE_APP_ID
 };
 
-
-
-
-
-
-
-
-let app: any;
-let auth: any;
-let db: any;
-
-if (firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId) {
+function connect() {
+  if (inspect(settings).length) {
+    recordFailure('firebase');
+    return;
+  }
   try {
-    if (getApps().length === 0) {
-        app = initializeApp(firebaseConfig);
-
-        // React Native Persistence Ayarı
-        if (getReactNativePersistence) {
-            auth = initializeAuth(app, {
-                persistence: getReactNativePersistence(AsyncStorage)
-            });
-        } else {
-            console.warn("getReactNativePersistence function not found, falling back to default auth.");
-            auth = getAuth(app);
-        }
-    } else {
-        app = getApp();
-        auth = getAuth(app);
-    }
-
-    db = getFirestore(app);
+    const existing = getApps().length > 0;
+    const app = existing ? getApp() : initializeApp({
+      apiKey: settings.API_KEY, authDomain: settings.AUTH_DOMAIN,
+      projectId: settings.PROJECT_ID, storageBucket: settings.STORAGE_BUCKET,
+      messagingSenderId: settings.MESSAGING_SENDER_ID, appId: settings.APP_ID,
+    });
+    if (app.options.appId !== settings.APP_ID) throw Error('Restart required');
+    // Firebase's native entry exports this helper but its shared declarations omit it.
+    const {getReactNativePersistence} = FirebaseAuth as typeof FirebaseAuth & {
+      getReactNativePersistence?: (storage: typeof AsyncStorage) => Persistence;
+    };
+    const auth = existing || !getReactNativePersistence ? getAuth(app) : initializeAuth(app, {
+      persistence: getReactNativePersistence(AsyncStorage)
+    });
+    return {app,auth,db:getFirestore(app)};
   } catch (error) {
-    console.error("Firebase Initialization Error:", error);
+    recordFailure('firebase',error);
   }
 }
-
-export { app, auth, db };
-
+const client = connect();
+export const app = client?.app;
+export const auth = client?.auth;
+export const db = client?.db;

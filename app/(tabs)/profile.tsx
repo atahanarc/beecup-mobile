@@ -1,10 +1,8 @@
-// import DateTimePicker from '@react-native-community/datetimepicker';
-import { CameraView, useCameraPermissions } from 'expo-camera';
-import { createUserWithEmailAndPassword, onAuthStateChanged, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import {recordFailure} from '../../services/diagnostics';
+import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
+import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import {
   AlertCircle,
-  ArrowDownRight, ArrowUpRight,
   Calendar,
   CheckCircle,
   ChevronRight,
@@ -13,9 +11,8 @@ import {
   Lock,
   LogOut, Mail,
   Smartphone as PhoneIcon,
-  Recycle,
   Settings,
-  User, Wallet, X
+  User, X
 } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import {
@@ -126,40 +123,45 @@ export default function ProfileScreen() {
   const [allowEmail, setAllowEmail] = useState(false);
 
   // Modals
-  const [activeModal, setActiveModal] = useState<string | null>(null); // 'recycle', 'cards', 'legal' ...
-  const [recycleMode, setRecycleMode] = useState<'scan' | 'show'>('scan');
-  const [permission, requestPermission] = useCameraPermissions();
-  const [scanned, setScanned] = useState(false);
-
-  // Edit Profile State
+  const [activeModal, setActiveModal] = useState<'settings'|'legal'|null>(null);
   const [editFullName, setEditFullName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [updateLoading, setUpdateLoading] = useState(false);
 
-  // Activity State (Dummy Data for now)
-  const [transactions, setTransactions] = useState([
-    { id: '1', title: 'Bakiye Yükleme', date: '10 Şub 2026', amount: '+50.00', type: 'credit' },
-    { id: '2', title: 'Kahve Siparişi', date: '08 Şub 2026', amount: '-75.00', type: 'debit' },
-    { id: '3', title: 'Kavanoz İade', date: '05 Şub 2026', amount: '+10.00', type: 'credit' },
-  ]);
-
   useEffect(() => {
     if (!auth || !db) { setLoading(false); return; }
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
-      if (currentUser) {
-        // Fetch extra user data
-        const docRef = doc(db, "users", currentUser.uid);
-        const docSnap = await getDoc(docRef);
-        if (docSnap.exists()) setUserData(docSnap.data());
-        else setUserData({ balance: 0, points: 0 });
-      }
+    const store = db;
+    let stopProfile: () => void = () => {};
+    const stopAuth = onAuthStateChanged(auth, current => {
+      stopProfile();
+      setUserData(null);
+      setUser(current);
       setLoading(false);
+      if (!current) return;
+      setPassword('');
+      stopProfile = onSnapshot(doc(store,'users',current.uid), snapshot => {
+        setUserData(snapshot.data() ?? null);
+      }, error => {
+        recordFailure('profile',error);
+        setUserData(null);
+      });
     });
-    return unsubscribe;
+    return () => { stopAuth(); stopProfile(); };
   }, []);
 
-  // --- Password Validation Logic ---
+  const resetPassword = async () => {
+    if (!auth || !email.trim()) return setErrorMsg('Önce e-posta adresini gir.');
+    setAuthLoading(true);
+    try {
+      await sendPasswordResetEmail(auth,email.trim());
+      setErrorMsg(null);
+      Alert.alert('Şifre yenileme','Kayıtlı bir adres ise e-postanı kontrol et.');
+    } catch (error) {
+      recordFailure('profile',error);
+      setErrorMsg('İstek tamamlanamadı. Adresi ve bağlantını kontrol et.');
+    } finally { setAuthLoading(false); }
+  };
+
   const isMinLength = password.length >= 8;
   const hasUpper = /[A-Z]/.test(password);
   const hasLower = /[a-z]/.test(password);
@@ -171,7 +173,7 @@ export default function ProfileScreen() {
   const handleShare = async () => {
     try {
       await Share.share({
-        message: 'BeeCup ile doğayı koru, kahveni kap! Hemen indir: https://beecup.app',
+        message: 'BeeCup menüsünü keşfet: https://www.beecupco.com/menu',
       });
     } catch (error: any) {
       console.log(error.message);
@@ -181,10 +183,10 @@ export default function ProfileScreen() {
 
 
   const handleUpdateProfile = async () => {
-    if (!user) return;
+    if (!user || !db || !auth?.currentUser || auth.currentUser.uid !== user.uid) return;
     setUpdateLoading(true);
     try {
-      await updateProfile(user, { displayName: editFullName });
+      await updateProfile(auth.currentUser, { displayName: editFullName });
       await setDoc(doc(db, "users", user.uid), { fullName: editFullName, phone: editPhone }, { merge: true });
       setUser({ ...user, displayName: editFullName }); // Local update
       setActiveModal(null);
@@ -250,7 +252,9 @@ export default function ProfileScreen() {
   };
 
   const handleLogout = async () => {
-    try { await signOut(auth); setUser(null); setUserData(null); } catch (e) { }
+    if (!auth) return;
+    try { await signOut(auth); setActiveModal(null); setPassword(''); }
+    catch (error) { recordFailure('profile',error); Alert.alert('Çıkış yapılamadı.'); }
   };
 
   // --- Views ---
@@ -278,7 +282,7 @@ export default function ProfileScreen() {
             value={password} onChangeText={setPassword}
             secureTextEntry={!showPassword} isPassword togglePass={() => setShowPassword(!showPassword)} showPass={showPassword}
           />
-          <TouchableOpacity style={{ alignSelf: 'flex-end', marginBottom: 10 }}>
+          <TouchableOpacity disabled={authLoading} onPress={resetPassword} style={{ alignSelf: 'flex-end', marginBottom: 10 }}>
             <Text style={{ color: '#4F772D', fontWeight: '600', fontSize: 13 }}>Şifremi Unuttum?</Text>
           </TouchableOpacity>
 
@@ -355,9 +359,9 @@ export default function ProfileScreen() {
           <Text style={styles.profileName}>{user?.displayName || 'BeeCup Üyesi'}</Text>
           <Text style={styles.profileEmail}>{user?.email}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
-            <Text style={{ fontSize: 13, color: '#4F772D', fontWeight: 'bold' }}>{userData?.points || 0} Yıldız</Text>
+            <Text style={{ fontSize: 13, color: '#4F772D', fontWeight: 'bold' }}>{Number.isFinite(userData?.points) ? userData.points : '—'} Yıldız</Text>
             <Text style={{ fontSize: 13, color: '#ccc', marginHorizontal: 5 }}>|</Text>
-            <Text style={{ fontSize: 13, color: '#333' }}>₺{userData?.balance?.toFixed(2) || '0.00'}</Text>
+            <Text style={{ fontSize: 13, color: '#333' }}>₺{Number.isFinite(userData?.balance) ? userData.balance.toFixed(2) : '—'}</Text>
           </View>
         </View>
       </View>
@@ -374,36 +378,9 @@ export default function ProfileScreen() {
 
         <View style={styles.separator} />
 
-        <TouchableOpacity style={styles.menuItem} onPress={() => setActiveModal('activity')}>
-          <View style={styles.menuIconBox}><FileText size={20} color="#333" /></View>
-          <Text style={styles.menuItemText}>Hesap Hareketleri</Text>
-          <ChevronRight size={20} color="#ccc" />
-        </TouchableOpacity>
-
-        <View style={styles.separator} />
-
         <TouchableOpacity style={styles.menuItem} onPress={handleShare}>
           <View style={styles.menuIconBox}><Mail size={20} color="#333" /></View>
           <Text style={styles.menuItemText}>Arkadaşını Davet Et</Text>
-          <ChevronRight size={20} color="#ccc" />
-        </TouchableOpacity>
-      </View>
-
-      {/* Menu Section: Kartlarım */}
-      <View style={styles.sectionContainer}>
-        <Text style={styles.sectionTitle}>BeeCup Card</Text>
-
-        <TouchableOpacity style={styles.menuItem} onPress={() => setActiveModal('cards')}>
-          <View style={styles.menuIconBox}><Wallet size={20} color="#333" /></View>
-          <Text style={styles.menuItemText}>Bakiye Yükle</Text>
-          <ChevronRight size={20} color="#ccc" />
-        </TouchableOpacity>
-
-        <View style={styles.separator} />
-
-        <TouchableOpacity style={styles.menuItem} onPress={() => setActiveModal('auto_reload')}>
-          <View style={styles.menuIconBox}><Recycle size={20} color="#333" /></View>
-          <Text style={styles.menuItemText}>Otomatik Yükleme</Text>
           <ChevronRight size={20} color="#ccc" />
         </TouchableOpacity>
       </View>
@@ -427,47 +404,13 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
-      <Text style={styles.version}>v1.2.0 • BeeCup Mobile</Text>
+      <Text style={styles.version}>BeeCup</Text>
     </ScrollView>
   );
 
-  // --- Common Modals (Recycle, Legal, etc.) ---
+  // --- Common Modals ---
   const renderModals = () => (
     <>
-      <Modal visible={activeModal === 'recycle'} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#132A13' }}>
-          <View style={styles.modalHeaderDark}>
-            <Text style={styles.modalTitleDark}>Kavanoz İade</Text>
-            <TouchableOpacity onPress={() => setActiveModal(null)}><X color="#fff" size={24} /></TouchableOpacity>
-          </View>
-          {/* Previous Recycle Logic Here (Simplified) */}
-          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <View style={styles.qrContainer}>
-              {permission?.granted ? (
-                <CameraView style={{ flex: 1 }} onBarcodeScanned={scanned ? undefined : ({ data }) => { setScanned(true); Alert.alert('Başarılı', '+50 Puan!'); }} barcodeScannerSettings={{ barcodeTypes: ["qr"] }} />
-              ) : <Text style={{ color: '#fff' }}>Kamera izni gerekiyor</Text>}
-            </View>
-            <Text style={{ color: '#ccc', marginTop: 20 }}>Kutudaki QR kodu okutun</Text>
-          </View>
-        </SafeAreaView>
-      </Modal>
-
-      {/* Cards / Balance Modal */}
-      <Modal visible={activeModal === 'cards'} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <Text style={styles.modalTitle}>Bakiye Yükle</Text>
-              <TouchableOpacity onPress={() => setActiveModal(null)}><X size={24} color="#000" /></TouchableOpacity>
-            </View>
-            <Text style={{ marginBottom: 20, color: '#666' }}>Kredi kartı ile güvenli bakiye yükleme ekranı (Simülasyon)</Text>
-            <TouchableOpacity style={styles.primeBtn} onPress={() => { Alert.alert('Başarılı', 'Bakiye yüklendi!'); setActiveModal(null); }}>
-              <Text style={styles.primeBtnText}>₺50 Yükle</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
       {/* Legal Modal */}
       <Modal visible={activeModal === 'legal'} animationType="slide" presentationStyle="pageSheet">
         <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
@@ -532,49 +475,6 @@ export default function ProfileScreen() {
             </TouchableOpacity>
           </View>
         </SafeAreaView>
-      </Modal>
-
-      {/* Account Activity Modal */}
-      <Modal visible={activeModal === 'activity'} animationType="slide" presentationStyle="pageSheet">
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
-          <View style={{ padding: 20, borderBottomWidth: 1, borderColor: '#eee', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={styles.modalTitle}>Hesap Hareketleri</Text>
-            <TouchableOpacity onPress={() => setActiveModal(null)}><X size={24} color="#000" /></TouchableOpacity>
-          </View>
-          <ScrollView contentContainerStyle={{ padding: 0 }}>
-            {transactions.map((item) => (
-              <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: '#f5f5f5' }}>
-                <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: item.type === 'credit' ? '#E8F5E9' : '#FFEBEE', justifyContent: 'center', alignItems: 'center', marginRight: 15 }}>
-                  {item.type === 'credit' ? <ArrowDownRight size={20} color="#4F772D" /> : <ArrowUpRight size={20} color="#D32F2F" />}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 16, fontWeight: '600', color: '#333' }}>{item.title}</Text>
-                  <Text style={{ fontSize: 13, color: '#888', marginTop: 2 }}>{item.date}</Text>
-                </View>
-                <Text style={{ fontSize: 16, fontWeight: 'bold', color: item.type === 'credit' ? '#4F772D' : '#D32F2F' }}>{item.amount} ₺</Text>
-              </View>
-            ))}
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
-
-      {/* Auto Reload Modal (Reusing Recycle Logic temporarily or just a placeholder) */}
-      <Modal visible={activeModal === 'auto_reload'} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-              <Text style={styles.modalTitle}>Otomatik Yükleme</Text>
-              <TouchableOpacity onPress={() => setActiveModal(null)}><X size={24} color="#000" /></TouchableOpacity>
-            </View>
-            <Recycle size={48} color="#4F772D" style={{ alignSelf: 'center', marginBottom: 20 }} />
-            <Text style={{ textAlign: 'center', marginBottom: 20, color: '#666', lineHeight: 22 }}>
-              Otomatik yükleme ile bakiyeniz belirlediğiniz limitin altına düştüğünde kredi kartınızdan otomatik bakiye yüklenir.
-            </Text>
-            <TouchableOpacity style={styles.primeBtn} onPress={() => { Alert.alert('Başarılı', 'Otomatik yükleme talimatı alındı.'); setActiveModal(null); }}>
-              <Text style={styles.primeBtnText}>Talimat Oluştur</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
       </Modal>
 
     </>

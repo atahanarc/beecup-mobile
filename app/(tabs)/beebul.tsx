@@ -1,3 +1,4 @@
+import {recordFailure} from '../../services/diagnostics';
 import * as Location from 'expo-location';
 import { openBrowserAsync } from 'expo-web-browser';
 import { sortLocations } from '../../services/locations';
@@ -27,9 +28,12 @@ export default function BeeBulScreen() {
     setFailed(false);
     setLoading(true);
     try {
+      if (!db) throw Error("Firebase");
       const snapshot = await getDocs(collection(db,'locations'));
       setRows(snapshot.docs.map(d=>({...d.data(),id:d.id})));
-    } catch {
+    } catch (error) {
+      recordFailure('locations',error);
+      setRows([]);
       setFailed(true);
     } finally {
       setLoading(false);
@@ -151,7 +155,7 @@ export default function BeeBulScreen() {
           <View style={styles.cardFooter}>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={[styles.statusDot, { backgroundColor: item.status === 'active' ? '#4CAF50' : '#FFC107' }]} />
-              <Text style={{ fontSize: 12, color: '#555' }}>{item.status === 'active' ? 'Açık' : 'Kapalı'}</Text>
+              <Text style={{ fontSize: 12, color: '#555' }}>{item.status === 'active' ? 'Açık' : item.status === 'maintenance' ? 'Bakımda' : 'Kapalı'}</Text>
             </View>
 
             <View style={{ flexDirection: 'row', gap: 10 }}>

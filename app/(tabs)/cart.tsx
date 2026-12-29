@@ -1,6 +1,6 @@
 import { ProductPhoto } from '../../components/ProductPhoto';
 import { useRouter } from 'expo-router';
-import { CreditCard, Trash2 } from 'lucide-react-native';
+import { Trash2 } from 'lucide-react-native';
 import React from 'react';
 import { FlatList, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,10 +9,6 @@ import { useCart } from '../../context/CartContext'; // DİKKAT: Yolu düzelttik
 export default function CartScreen() {
   const { cart, removeFromCart, totalAmount } = useCart();
   const router = useRouter();
-
-  const handleCheckout = () => {
-    router.push("/(tabs)/qr");
-  };
 
   if (cart.length === 0) {
     return (
@@ -55,10 +51,7 @@ export default function CartScreen() {
           <Text style={styles.totalLabel}>Toplam Tutar:</Text>
           <Text style={styles.totalPrice}>₺{totalAmount}</Text>
         </View>
-        <TouchableOpacity style={styles.checkoutBtn} onPress={handleCheckout}>
-          <Text style={styles.btnText}>Sepeti Onayla & Öde</Text>
-          <CreditCard size={20} color="#fff" />
-        </TouchableOpacity>
+        <Text style={{color:'#535D50',textAlign:'center'}}>Ödeme henüz kullanılamıyor.</Text>
       </View>
     </SafeAreaView>
   );
