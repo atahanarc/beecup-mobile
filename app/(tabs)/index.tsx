@@ -1,4 +1,4 @@
-import { Image } from 'expo-image'; // Optimized Image
+import { ProductPhoto } from '../../components/ProductPhoto';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -153,17 +153,6 @@ const HomeHeader = ({ currentUser, currentLocation, router, searchQuery, setSear
   );
 }
 
-// Resim URL'lerini düzelten yardımcı fonksiyon
-const resolveImageUrl = (path: string) => {
-  if (!path) return "https://placehold.co/150x150?text=No+Image";
-  if (path.startsWith('http')) return path;
-  // Web sitesinin adresi (Resimler buradan çekilecek)
-  const BASE_URL = "https://beecup-main.vercel.app";
-  const finalUrl = `${BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
-  // console.log(`[ImageDebug] Input: ${path} -> Output: ${finalUrl}`);
-  return finalUrl;
-};
-
 export default function HomeScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -302,8 +291,8 @@ export default function HomeScreen() {
         });
       }}>
         <View style={styles.imageWrapper}>
-          <Image
-            source={{ uri: resolveImageUrl(item.imgPackaged) }}
+          <ProductPhoto
+            uri={item.imgPackaged}
             style={styles.image}
             contentFit="cover"
             transition={500}

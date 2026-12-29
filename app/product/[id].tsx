@@ -1,5 +1,5 @@
+import { ProductPhoto } from '../../components/ProductPhoto';
 import * as Haptics from 'expo-haptics';
-import { Image } from 'expo-image'; // <--- EXPO IMAGE KULLANIYORUZ
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowLeft, CheckCircle, ChefHat, Package, ShoppingBag, Utensils } from 'lucide-react-native';
 import React, { useState } from 'react';
@@ -7,24 +7,6 @@ import { Dimensions, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, 
 import { useCart } from '../../context/CartContext';
 
 const { width } = Dimensions.get('window');
-
-// Resim URL'lerini düzelten yardımcı fonksiyon
-const resolveImageUrl = (path: string) => {
-  if (!path) return "https://placehold.co/150x150?text=No+Image";
-
-  // 1. Firebase Storage URL Düzeltmesi (Expo Router parametreleri decode ettiği için link bozuluyor)
-  // "/o/products/..." -> "/o/products%2F..." olarak düzeltilmeli
-  if (path.includes("firebasestorage") && path.includes("/o/products/")) {
-    return path.replace("/o/products/", "/o/products%2F");
-  }
-
-  if (path.startsWith('http')) return path;
-
-  // Web sitesinin adresi (Resimler buradan çekilecek)
-  const BASE_URL = "https://beecup-main.vercel.app";
-  return `${BASE_URL}${path.startsWith('/') ? '' : '/'}${path}`;
-};
-
 
 export default function ProductDetail() {
   const params = useLocalSearchParams();
@@ -39,8 +21,8 @@ export default function ProductDetail() {
     name: params.name,
     price: Number(params.price),
     desc: params.desc,
-    imgPackaged: resolveImageUrl(params.imgPackaged as string),
-    imgPlated: resolveImageUrl(params.imgPlated as string),
+    imgPackaged: params.imgPackaged as string,
+    imgPlated: params.imgPlated as string,
     cat: params.cat,
     kcal: params.kcal,
     ingredients: params.ingredients
@@ -76,8 +58,8 @@ export default function ProductDetail() {
       <ScrollView contentContainerStyle={{ paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
 
         <View style={styles.imageContainer}>
-          <Image
-            source={{ uri: currentImage }}
+          <ProductPhoto
+            uri={currentImage}
             style={styles.image}
             contentFit="cover" // resizeMode yerine contentFit
             transition={500}   // 500ms yumuşak geçiş
