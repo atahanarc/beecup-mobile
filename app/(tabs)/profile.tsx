@@ -1,3 +1,4 @@
+import {mobileNumber,phoneHelp,requestClosure,confirmation} from '../../services/account';
 import EmailStatus from '../../components/EmailStatus';
 import {verification} from '../../services/useVerification';
 import StarHistory from '../../components/StarHistory';
@@ -187,10 +188,13 @@ export default function ProfileScreen() {
 
   const handleUpdateProfile = async () => {
     if (!user || !db || !auth?.currentUser || auth.currentUser.uid !== user.uid) return;
+    const number=mobileNumber(editPhone);
+    if(number===null) return Alert.alert('Geçersiz numara',phoneHelp);
+    if(!editFullName.trim()) return Alert.alert('Ad soyad gerekli');
     setUpdateLoading(true);
     try {
       await updateProfile(auth.currentUser, { displayName: editFullName });
-      await setDoc(doc(db, "users", user.uid), { fullName: editFullName, phone: editPhone }, { merge: true });
+      await setDoc(doc(db, "users", user.uid), { fullName: editFullName, phone: number, ...(number ? {} : {allowSms:false}) }, { merge: true });
       setUser({ ...user, displayName: editFullName }); // Local update
       setActiveModal(null);
       Alert.alert('Başarılı', 'Profil bilgileriniz güncellendi.');
@@ -224,6 +228,8 @@ export default function ProfileScreen() {
   const handleRegister = async () => {
     if (!auth || !db) { Alert.alert("Firebase bağlantısı kurulamadı."); return; }
     if (!email || !password || !fullName || !phone) return setErrorMsg("Lütfen zorunlu alanları doldurun.");
+    const number=mobileNumber(phone);
+    if(!number) return setErrorMsg(phoneHelp);
     if (!isPasswordValid) return setErrorMsg("Şifreniz kurallara uymuyor.");
     if (!agreeTerms || !agreeKvkk) return setErrorMsg("Üyelik sözleşmelerini kabul etmelisiniz.");
 
@@ -240,7 +246,7 @@ export default function ProfileScreen() {
       batch.set(doc(db, "users", userCredential.user.uid), {
         fullName,
         email,
-        phone,
+        phone:number,
         birthDate: birthDate.toISOString(),
         allowSms,
         allowEmail,
@@ -262,6 +268,27 @@ export default function ProfileScreen() {
     if (!auth) return;
     try { await signOut(auth); setActiveModal(null); setPassword(''); }
     catch (error) { recordFailure('profile',error); Alert.alert('Çıkış yapılamadı.'); }
+  };
+
+  const [closing,setClosing]=useState(false);
+  const askClosure=()=>{
+    const account=auth?.currentUser;
+    if(!account || account.uid!==user?.uid || closing) return;
+    Alert.alert('Hesabın silinsin mi?',confirmation,[
+      {text:'Vazgeç',style:'cancel'},
+      {text:'Kalıcı olarak sil',style:'destructive',onPress:async()=>{
+        const origin=process.env.EXPO_PUBLIC_ACCOUNT_ORIGIN;
+        if(!origin || !/^https:\/\/(www\.)?beecupco\.com$/.test(origin))
+          return Alert.alert('Silme hizmeti henüz yapılandırılmadı.');
+        setClosing(true);
+        try{
+          const error=await requestClosure(origin+'/api/account',()=>account.getIdToken(true),()=>auth?.currentUser===account);
+          if(error) return Alert.alert('Hesap silme',error);
+          if(auth?.currentUser===account) await handleLogout();
+          Alert.alert('Hesabın silindi.');
+        }finally{setClosing(false);}
+      }}
+    ]);
   };
 
   // --- Views ---
@@ -426,6 +453,9 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
+      <TouchableOpacity accessibilityRole="button" disabled={closing} onPress={askClosure} style={styles.menuItem}>
+        <Text style={[styles.menuItemText,{color:'#AA3030'}]}>{closing?'İşlem sürüyor…':'Hesabımı sil'}</Text>
+      </TouchableOpacity>
       <Text style={styles.version}>BeeCup</Text>
     </ScrollView>
   );
