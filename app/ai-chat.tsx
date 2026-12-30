@@ -1,9 +1,10 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Send, Sparkles } from 'lucide-react-native';
 import React, { useRef, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Platform, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { db } from '../firebase';
+import {pilotUrl,classify} from '../services/preference';
+import { auth,db } from '../firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import {saleInventory} from '../services/catalogue';
 import {recordFailure} from '../services/diagnostics';
@@ -36,13 +37,34 @@ export default function AIChatScreen() {
             setWaiting(false);
         },error=>{recordFailure('locations',error);setWaiting(false);setSites(null)});
     },[]);
-    const sendMessage = (text=inputText) => {
+    const latest=useRef(sites);
+    latest.current=sites;
+    const user=auth?.currentUser;
+    const endpoint=pilotUrl(user?.uid);
+    const [enabled,setEnabled]=useState<string>();
+    const [busy,setBusy]=useState(false);
+    const lock=useRef(false);
+    const active=!!user && enabled===user.uid;
+    const consent=()=>{
+        if(active) return setEnabled(undefined);
+        Alert.alert('Gemini denemesi · 18+', 'Yalnızca yetişkin test kullanıcıları için. Sadece seçili menü tercih kelimeleri Google’a iletilir. Google bunları ürünlerini geliştirmek için kullanabilir. Kişisel bilgi yazma. Bu sohbet boyunca açmak ister misin?',[
+            {text:'İptal',style:'cancel'},{text:'18 yaş üzeriyim, aç',onPress:()=>setEnabled(user?.uid)}
+        ]);
+    };
+    const sendMessage = async (text=inputText) => {
         const question = text.trim();
-        if (!question) return;
-        const userMsg = { id: String(++sequence.current), text: question, sender: 'user' };
-        const reply = { id: String(++sequence.current), text: venueReply(question,sites,memory.current), sender: 'bot' };
-        setMessages(prev => [...prev, userMsg, reply]);
+        if (!question || lock.current) return;
+        lock.current=true;
+        setBusy(true);
+        const msg={id:String(++sequence.current),text:question,sender:'user'};
+        setMessages(prev=>[...prev,msg]);
         setInputText('');
+        try {
+            const goal=active && endpoint && user ? await classify(endpoint,()=>user.getIdToken(),question) : undefined;
+            const result=venueReply(question,latest.current,memory.current,goal);
+            const reply={id:String(++sequence.current),text:result,sender:'bot',source:goal?'Gemini + BeeCup':'BeeCup'};
+            setMessages(prev=>[...prev,reply]);
+        } finally {lock.current=false;setBusy(false);}
     };
 
     const renderItem = ({ item }: { item: any }) => {
@@ -56,6 +78,7 @@ export default function AIChatScreen() {
                 )}
                 <View style={[styles.bubble, isBot ? styles.bubbleBot : styles.bubbleUser]}>
                     <Text style={[styles.msgText, isBot ? styles.msgTextBot : styles.msgTextUser]}>{item.text}</Text>
+                    {item.source && <Text style={{fontSize:11,color:'#53674B',marginTop:6}}>{item.source}</Text>}
                 </View>
             </View>
         );
@@ -76,6 +99,9 @@ export default function AIChatScreen() {
                 </View>
             </View>
 
+            {endpoint && <TouchableOpacity disabled={busy} onPress={consent} style={{padding:10,backgroundColor:'#EAF1DE'}}>
+                <Text style={{color:'#284719',textAlign:'center'}}>{active?'Gemini denemesi açık · Kapat':'Gemini ile öneri al · 18+ test'}</Text>
+            </TouchableOpacity>}
             <KeyboardAvoidingView
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                 style={{ flex: 1 }}
@@ -91,6 +117,7 @@ export default function AIChatScreen() {
                     onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
                 />
 
+                {busy && <Text style={{color:'#4F772D',paddingHorizontal:16}}>Menüye bakıyorum…</Text>}
                 <FlatList horizontal style={{flexGrow:0,flexShrink:0,height:54}} showsHorizontalScrollIndicator={false}
                     keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:12,gap:8,alignItems:"center"}}
                     data={['En ucuz bowl','250 TL altı','En yüksek protein',...(sites||[]).filter(s=>s.active).map(s=>s.name)]}
@@ -109,7 +136,7 @@ export default function AIChatScreen() {
                         onChangeText={setInputText}
                         placeholderTextColor="#999"
                     />
-                    <TouchableOpacity style={[styles.sendBtn, !inputText.trim() && { backgroundColor: '#ccc' }]} onPress={()=>sendMessage()} disabled={!inputText.trim()}>
+                    <TouchableOpacity style={[styles.sendBtn, !inputText.trim() && { backgroundColor: '#ccc' }]} onPress={()=>sendMessage()} disabled={busy || !inputText.trim()}>
                         <Send size={20} color="#fff" />
                     </TouchableOpacity>
                 </View>
