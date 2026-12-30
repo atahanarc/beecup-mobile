@@ -11,10 +11,11 @@ export default function Invitations({uid}:{uid:string}){
     <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>{
       show(!expanded);if(!expanded) void run();
     }} style={{paddingVertical:12}}>
-      <Text style={s.title}>Arkadaşını davet et   {expanded?'−':'+'}</Text>
+      <Text style={s.title}>Davet et ve 5 yıldız kazan   {expanded?'−':'+'}</Text>
     </TouchableOpacity>
     {expanded && <>
       {summary && <>
+        <Text style={s.body}>Yeni üye olan arkadaşın e-postasını doğrulayıp kodunu kullandığında ikiniz de 5 yıldız kazanırsınız. Arkadaşının üyelik hediyesiyle birlikte toplam 10 yıldızı olur.</Text>
         <Text selectable style={s.title}>Kodun · {summary.code}</Text>
         <Text style={s.body}>Kabul edilen davetler · {summary.count}</Text>
       </>}

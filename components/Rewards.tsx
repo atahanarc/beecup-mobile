@@ -85,6 +85,7 @@ export default function Rewards({uid,points,balance,cached}:Props){
           {tab===2 && <View style={s.sheet}>
             <Text style={s.heading}>Nasıl yıldız kazanırım?</Text>
             <Text style={s.copy}>Üye olduğunda 5 yıldız, ilk başarılı bakiye yüklemende 10 yıldız kazanırsın. Her yükleme en az 400 TL olmalı.</Text>
+            <Text style={s.copy}>Yeni üye olan arkadaşın e-postasını doğrulayıp davet kodunu kullandığında ikiniz de 5 yıldız kazanırsınız.</Text>
             <Text style={s.copy}>Teslim edilen her ücretli sipariş sana 1 yıldız kazandırır. Ürün sayısı bunu değiştirmez.</Text>
             <Text style={s.heading}>İkramımı nasıl kullanırım?</Text>
             <Text style={s.copy}>Bir ürün için 15 yıldız kullanırsın. İkram siparişi yıldız kazandırmaz. Teslim edilemediği doğrulanırsa yıldızların geri gelir.</Text>

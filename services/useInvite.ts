@@ -34,12 +34,12 @@ export function useInvite(auth:Auth|undefined|null,uid:string,origin:string|unde
       if(response.ok && data.status==='ok' && /^[A-F0-9]{12}$/.test(data.code) &&
         Number.isSafeInteger(data.count) && data.count>=0) setSummary(data);
       else if(response.ok && data.status==='accepted'){
-        setSummary(old=>old && {...old,accepted:true});note('Davet kabul edildi.');
+        setSummary(old=>old && {...old,accepted:true});note(data.bonus===5?'Davet kabul edildi. İkinize de 5 yıldız eklendi.':'Davet kabul edildi.');
       }else note(Object.hasOwn(messages,data.status)?messages[data.status]:failure);
     }catch{if(active.current)note(failure);}
     finally{clearTimeout(timer);if(active.current)wait(false);}
   }
   const text='BeeCup menüsünü keşfet! https://www.beecupco.com/menu'+
-    (summary?' Yeni üyeysen e-postanı doğruladıktan sonra Hesabım bölümüne davet kodumu gir. Kodum '+summary.code:'');
+    (summary?' Yeni üye ol, e-postanı doğrula ve profilindeki davet bölümüne kodumu gir. İkimiz de 5 yıldız kazanalım! Kodum '+summary.code:'');
   return {summary,message,busy,run,text};
 }

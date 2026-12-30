@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {collection,limit,onSnapshot,orderBy,query,startAfter,type Firestore,type QueryDocumentSnapshot} from 'firebase/firestore';
 
 const labels:Record<string,string>={
+  inviteSent:'Arkadaş daveti',inviteJoined:'Davetle üyelik',
   welcome:'Üyelik hediyesi',topup:'İlk bakiye yüklemesi',order:'Teslim edilen sipariş',
   redeem:'Ödül kullanımı',return:'Teslim edilemeyen ödülün iadesi',
 };
