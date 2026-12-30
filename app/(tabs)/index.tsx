@@ -259,7 +259,7 @@ export default function HomeScreen() {
   useEffect(()=>{
     const issue=loading ? 'Menü yükleniyor…' : menuError || !pricesVerified ? 'Fiyat doğrulanamadı' :
       selectedLocationIdParam && !selected ? 'Stok kontrol ediliyor…' : selected?.error;
-    setMarket({products, location:selectedLocationIdParam ? currentLocation : undefined,
+    setMarket({products,locationId:selectedLocationIdParam, location:selectedLocationIdParam ? currentLocation : undefined,
       inventory:selected?.items,issue});
   },[products,loading,menuError,pricesVerified,selectedLocationIdParam,currentLocation,selected,setMarket]);
 

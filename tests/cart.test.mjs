@@ -33,3 +33,12 @@ test('stale prices, closed locations and missing records cannot authorize adds',
 test('panel price updates replace previous prices',()=>{
   assert.equal(summarize(two,{...booth,products:[{id:'a',price:12.99}]}).totalAmount,25.98);
 });
+import {review} from '../services/cart.ts';
+test('review needs current stock, a machine and confirmed prices',()=>{
+  const selected={...booth,locationId:'GSU'};
+  assert.equal(review(two,general),null);
+  assert.equal(review([],selected),null);
+  assert.equal(review(two,{...selected,issue:'offline'}),null);
+  assert.equal(review(two,{...selected,inventory:{a:1}}),null);
+  assert.deepEqual(review(two,selected),{machineId:'GSU',currency:'TRY',amountCents:6430,items:[{id:'a',quantity:2,unitCents:3215}]});
+});

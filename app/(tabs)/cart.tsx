@@ -1,3 +1,4 @@
+import { review } from '../../services/cart';
 import { ProductPhoto } from '../../components/ProductPhoto';
 import { useRouter } from 'expo-router';
 import { Trash2, Minus, Plus, QrCode } from 'lucide-react-native';
@@ -11,6 +12,7 @@ export default function CartScreen() {
   const { cart, removeFromCart, totalAmount, market, decrease, addToCart, blocked } = useCart();
   const router = useRouter();
 
+  const ready=review(cart,market);
   if (cart.length === 0) {
     return (
       <View style={styles.emptyContainer}>
@@ -67,9 +69,12 @@ export default function CartScreen() {
           <Text style={styles.totalPrice}>{market.issue ? '—' : money(totalAmount)}</Text>
         </View>
         {blocked && <Text style={{color:'#9A4020',textAlign:'center',marginBottom:8}}>Uyarı olan ürünler toplama dahil edilmedi.</Text>}
-        <TouchableOpacity style={[styles.checkoutBtn,{marginBottom:12}]} onPress={()=>router.navigate('/(tabs)/qr')}>
-          <QrCode size={21} color="#fff"/>
-          <Text style={styles.btnText}>Otomat QR kodunu tara</Text>
+        {ready && <TouchableOpacity style={styles.checkoutBtn} onPress={()=>router.push('/review')}>
+          <Text style={styles.btnText}>Siparişi incele</Text>
+        </TouchableOpacity>}
+        <TouchableOpacity style={[styles.checkoutBtn,{marginBottom:8},ready && {backgroundColor:'#fff',padding:12}]} onPress={()=>router.navigate('/(tabs)/qr')}>
+          <QrCode size={21} color={ready ? "#36571F" : "#fff"}/>
+          <Text style={[styles.btnText,ready && {color:"#36571F",fontSize:15}]}>Otomat QR kodunu tara</Text>
         </TouchableOpacity>
         <Text style={{color:'#535D50',textAlign:'center'}}>Ödeme henüz kullanılamıyor.</Text>
       </View>
