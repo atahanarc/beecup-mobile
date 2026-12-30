@@ -4,7 +4,10 @@ import React,{useState} from 'react';
 import {Text,View,ScrollView,TouchableOpacity,StyleSheet} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useCart} from '../context/CartContext';
-import {review} from '../services/cart';
+import {auth,db} from '../firebase';
+import {onAuthStateChanged} from 'firebase/auth';
+import {doc,onSnapshot} from 'firebase/firestore';
+import {review,rewardReview} from '../services/cart';
 
 const money=(cents:number)=>'₺'+(cents/100).toLocaleString('tr-TR',{minimumFractionDigits:2});
 export default function Review(){
@@ -13,6 +16,25 @@ export default function Review(){
   const latest=review(cart,market);
   const [initial]=useState(()=>JSON.stringify(latest));
   const changed=!latest || JSON.stringify(latest)!==initial;
+  const [points,setPoints]=useState(0);
+  const [chosen,choose]=useState('');
+  React.useEffect(()=>{
+    const store=db;
+    if(!auth || !store) return;
+    let stop:()=>void=()=>{};
+    const unsubscribe=onAuthStateChanged(auth,user=>{
+      stop();
+      setPoints(0);
+      choose('');
+      if(user) stop=onSnapshot(doc(store,'users',user.uid),{includeMetadataChanges:true},snap=>{
+        if(auth?.currentUser?.uid!==user.uid) return;
+        const value=snap.data()?.points;
+        setPoints(!snap.metadata.fromCache && Number.isSafeInteger(value)?value:0);
+      },()=>setPoints(0));
+    });
+    return ()=>{unsubscribe();stop();};
+  },[]);
+  const gift=changed?null:rewardReview(latest,chosen,points);
   const back=()=>router.canGoBack()?router.back():router.replace('/(tabs)/cart');
   return <SafeAreaView style={styles.screen}>
     <ScrollView contentContainerStyle={styles.body}>
@@ -31,14 +53,24 @@ export default function Review(){
               <View style={styles.flex}>
                 <Text style={styles.label}>{line.name}</Text>
                 <Text style={styles.note}>{line.quantity} × {money(Math.round(line.product!.price*100))}</Text>
+                {points>=15 && <TouchableOpacity accessibilityRole="button"
+                  accessibilityState={{selected:gift!==null && chosen===line.id}}
+                  onPress={()=>choose(chosen===line.id?'':line.id)} style={{paddingVertical:12}}>
+                  <Text style={{color:'#436727',fontWeight:'700'}}>{chosen===line.id?'Seçimi kaldır':'15 yıldızla 1 adet seç'}</Text>
+                </TouchableOpacity>}
               </View>
               <Text style={styles.label}>{money(line.cents)}</Text>
             </View>)}
-            <View style={styles.row}><Text style={[styles.total,styles.flex]}>Toplam</Text>
+            <View style={styles.row}><Text style={[styles.total,styles.flex]}>Sepet toplamı</Text>
               <Text style={styles.total}>{money(latest.amountCents)}</Text></View>
+            {gift && <View style={{paddingBottom:18,gap:6}}>
+              <Text style={styles.label}>Ödül · {cart.find(line=>line.id===chosen)?.name} × 1</Text>
+              <Text style={styles.total}>15 yıldız · 0 TL</Text>
+              <Text style={styles.note}>Ödül ayrı bir işlem olarak alınır. Sepet toplamı değişmez.</Text>
+            </View>}
           </>}
       </View>
-      <Text style={styles.note}>Ödeme henüz açık değil. Bu ekranda stok ayrılmaz ve sipariş oluşturulmaz.</Text>
+      <Text style={styles.note}>Ödeme ve ödül teslimi henüz açık değil. Yıldız harcanmaz. Bu ekranda stok ayrılmaz ve sipariş oluşturulmaz.</Text>
       <TouchableOpacity style={styles.button} onPress={back}><Text style={styles.action}>Sepete dön</Text></TouchableOpacity>
     </ScrollView>
   </SafeAreaView>;

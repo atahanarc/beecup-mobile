@@ -42,3 +42,14 @@ test('review needs current stock, a machine and confirmed prices',()=>{
   assert.equal(review(two,{...selected,inventory:{a:1}}),null);
   assert.deepEqual(review(two,selected),{machineId:'GSU',currency:'TRY',amountCents:6430,items:[{id:'a',quantity:2,unitCents:3215}]});
 });
+import {rewardReview} from '../services/cart.ts';
+test('a reward selects just one unit without mutating the paid basket',()=>{
+  const quote=review(two,{...booth,locationId:'GSU'});
+  assert.equal(rewardReview(quote,'a',14),null);
+  assert.equal(rewardReview(quote,'missing',15),null);
+  const gift=rewardReview(quote,'a',15);
+  assert.equal(gift.reward,true);
+  assert.equal(gift.items[0].quantity,1);
+  assert.equal(gift.amountCents,3215);
+  assert.equal(quote.items[0].quantity,2);
+});

@@ -42,3 +42,10 @@ export function review(lines:Line[], market:Market) {
   if(!Number.isSafeInteger(amountCents) || amountCents<=0) return null;
   return {machineId:market.locationId,items,amountCents,currency:'TRY'};
 }
+
+// Redeem one unit separately. Keep the original price for server revalidation.
+export function rewardReview(quote:ReturnType<typeof review>,id:string,points:number){
+  const item=quote?.items.find(row=>row.id===id);
+  if(!quote || !item || !Number.isSafeInteger(points) || points<15) return null;
+  return {...quote,reward:true,items:[{...item,quantity:1}],amountCents:item.unitCents};
+}

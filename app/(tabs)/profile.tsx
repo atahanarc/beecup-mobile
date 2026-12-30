@@ -366,6 +366,13 @@ export default function ProfileScreen() {
         </View>
       </View>
 
+      <View style={{marginHorizontal:20,padding:18,backgroundColor:'#EFF5E8',borderRadius:18,gap:8}}>
+        <Text style={{fontWeight:'800',fontSize:18,color:'#132A13'}}>15 yıldızla dilediğin 1 ürün</Text>
+        <Text style={{color:'#36571F',lineHeight:21}}>Seçtiğin otomatta stokta olan her ürün dahil. Fiyat sınırı yok.</Text>
+        <Text style={{color:'#36571F',lineHeight:21}}>Üyeliğe 5 yıldız, ilk bakiye yüklemene 10 yıldız. Her yüklemede alt sınır 400 TL.</Text>
+        <Text style={{color:'#546250'}}>Bakiye yükleme ve ödül teslimi henüz açılmadı.</Text>
+      </View>
+
       {/* Menu Section: Hesabım */}
       <View style={styles.sectionContainer}>
         <Text style={styles.sectionTitle}>Hesabım</Text>

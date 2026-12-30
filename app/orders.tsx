@@ -71,13 +71,13 @@ function History({uid}:{uid:string}){
           <Text style={s.label}>{item.machineName}</Text>
           <Text style={s.muted}>{date(item.createdAt)}</Text>
           <Text style={s.status}>{orderStatus(item,now)}</Text>
-          <View style={s.row}><Text style={s.label}>{money(item.amountCents)}</Text>
+          <View style={s.row}><Text style={s.label}>{item.starCost ? item.starCost+' yıldız' : money(item.amountCents)}</Text>
             <Text style={s.action}>{expanded?'Kapat':'Detaylar'}</Text></View>
         </Pressable>
         {expanded && <View style={s.detail}>
           {item.items.map(line=><View key={line.id} style={s.row}>
             <Text style={s.product}>{line.quantity} × {line.name}</Text>
-            <Text>{money(line.quantity*line.unitCents)}</Text>
+            <Text>{item.starCost ? 'Ödül' : money(line.quantity*line.unitCents)}</Text>
           </View>)}
           <Text selectable style={s.muted}>Sipariş no · {item.id}</Text>
           <Text style={s.muted}>Son güncelleme · {date(item.updatedAt)}</Text>
