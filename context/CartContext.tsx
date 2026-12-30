@@ -1,41 +1,22 @@
 import React, { createContext, useContext, useState } from 'react';
+import { adjust, summarize, type Line, type Market } from '../services/cart';
 
-// Başlangıç tipi tanımlaması
-const CartContext = createContext<any>(null);
-
-export const CartProvider = ({ children }: any) => {
-  const [cart, setCart] = useState<any[]>([]);
-
-  const addToCart = (product: any) => {
-    // Ürün zaten sepette mi kontrol et? Varsa adet artır, yoksa ekle mantığı eklenebilir.
-    // Şimdilik direkt ekliyoruz.
-    const item = { ...product, cartId: Math.random().toString() };
-    setCart((prev:any[]) => [...prev, item]);
-  };
-
-  const removeFromCart = (cartId: string) => {
-    setCart((prev:any[])=>prev.filter(item => item.cartId !== cartId));
-  };
-
-  const clearCart = () => {
-    setCart([]);
-  };
-
-  const totalAmount = cart.reduce((sum, item) => sum + Math.round(Number(item.price)*100), 0) / 100;
-
-  return (
-    <CartContext.Provider value={{ cart, addToCart, removeFromCart, clearCart, totalAmount }}>
-      {children}
-    </CartContext.Provider>
-  );
-};
-
-// Hata önleyici Hook
-export const useCart = () => {
-  const context = useContext(CartContext);
-  if (!context) {
-    // Eğer Provider sarmalamadıysa burada hata fırlatır
-    throw new Error("useCart must be used within a CartProvider"); 
-  }
-  return context;
-};
+function useBasket() {
+  const [lines,setLines]=useState<Line[]>([]);
+  const [market,setMarket]=useState<Market>({products:[],issue:'Menü kontrol ediliyor…'});
+  return {...summarize(lines,market),market,setMarket,
+    addToCart:(id:string,img?:string)=>setLines(old=>adjust(old,market,id,1,img)),
+    decrease:(id:string)=>setLines(old=>adjust(old,market,id,-1)),
+    removeFromCart:(id:string)=>setLines(old=>old.filter(line=>line.id!==id)),
+    clearCart:()=>setLines([])};
+}
+const CartContext=createContext<ReturnType<typeof useBasket>|null>(null);
+export function CartProvider({children}:React.PropsWithChildren) {
+  const value=useBasket();
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+}
+export function useCart(){
+  const value=useContext(CartContext);
+  if(!value) throw Error('Missing CartProvider');
+  return value;
+}

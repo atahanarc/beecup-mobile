@@ -5,7 +5,7 @@ import { Platform, StyleSheet, Text, View } from 'react-native';
 import { useCart } from '../../context/CartContext'; // Sepet verisine buradan ulaşıyoruz
 
 export default function TabLayout() {
-  const { cart } = useCart(); // Sepet dolu mu diye bakıyoruz
+  const { count } = useCart(); // Sepet dolu mu diye bakıyoruz
 
   return (
     <Tabs
@@ -54,9 +54,9 @@ export default function TabLayout() {
             <View>
               <ShoppingCart size={24} color={color} />
               {/* Eğer sepette ürün varsa kırmızı top göster */}
-              {cart.length > 0 && (
+              {count > 0 && (
                 <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{cart.length}</Text>
+                  <Text style={styles.badgeText}>{count}</Text>
                 </View>
               )}
             </View>

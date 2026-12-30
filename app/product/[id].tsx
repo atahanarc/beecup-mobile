@@ -1,3 +1,4 @@
+import { offer } from '../../services/cart';
 import { ProductPhoto } from '../../components/ProductPhoto';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -11,15 +12,19 @@ const { width } = Dimensions.get('window');
 export default function ProductDetail() {
   const params = useLocalSearchParams();
   const router = useRouter();
-  const { addToCart } = useCart();
+  const { addToCart, market, cart } = useCart();
+  const id=String(params.id);
+  const quote=offer(market,id,cart.find(line=>line.id===id)?.quantity ?? 0);
+  const timer=React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  React.useEffect(()=>()=>clearTimeout(timer.current),[]);
 
   const [showToast, setShowToast] = useState(false);
   const [isPlated, setIsPlated] = useState(false);
 
   const product = {
     id: params.id,
-    name: params.name,
-    price: Number(params.price),
+    name: quote.product?.name ?? params.name,
+    price: quote.product?.price,
     desc: params.desc,
     imgPackaged: params.imgPackaged as string,
     imgPlated: params.imgPlated as string,
@@ -28,8 +33,8 @@ export default function ProductDetail() {
     ingredients: params.ingredients
   };
 
-  const stockQty = params.stockQty ? Number(params.stockQty) : null;
-  const isOutOfStock = !Number.isFinite(product.price) || product.price <= 0 || (stockQty !== null && stockQty <= 0);
+  const stockQty = market.issue ? null : quote.stock;
+  const isOutOfStock = !quote.canAdd;
 
   const currentImage = isPlated ? product.imgPlated : product.imgPackaged;
 
@@ -40,13 +45,13 @@ export default function ProductDetail() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
     // 2. Sepete Ekle
-    addToCart({ ...product, img: currentImage });
+    addToCart(id,currentImage);
 
     // 3. Bildirimi Göster
     setShowToast(true);
 
     // 4. OTOMATİK KAPATMA (1.2 Saniye Sonra)
-    setTimeout(() => {
+    timer.current=setTimeout(() => {
       setShowToast(false);
       router.back(); // <--- İŞTE BU SATIR SAYFAYI KAPATIR VE LİSTEYE DÖNER
     }, 1200);
@@ -85,7 +90,7 @@ export default function ProductDetail() {
                 </Text>
               )}
             </View>
-            <Text style={styles.price}>₺{product.price}</Text>
+            <Text style={styles.price}>{product.price ? '₺'+product.price : '—'}</Text>
           </View>
           <View style={styles.statsRow}>
             {!!product.kcal && <View style={styles.statBadge}><Text style={styles.statText}>🔥 {product.kcal} kcal</Text></View>}
@@ -114,11 +119,11 @@ export default function ProductDetail() {
         <TouchableOpacity
           style={[styles.buyBtn, isOutOfStock && { backgroundColor: '#ccc', shadowOpacity: 0 }]}
           activeOpacity={isOutOfStock ? 1 : 0.8}
-          onPress={handleOrder}
+          disabled={isOutOfStock || showToast} onPress={handleOrder}
         >
           <ShoppingBag size={20} color="#fff" />
           <Text style={styles.buyText}>
-            {isOutOfStock ? "Tükendi 😔" : `Sepete Ekle • ₺${product.price}`}
+            {isOutOfStock ? quote.issue || 'Stok sınırına ulaştın' : `Sepete Ekle • ₺${product.price}`}
           </Text>
         </TouchableOpacity>
       </View>

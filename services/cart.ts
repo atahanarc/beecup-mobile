@@ -1,0 +1,33 @@
+import type { Product } from './catalogue';
+export type Market = {
+  products: Product[];
+  location?: string;
+  inventory?: Record<string,number>;
+  issue?: string;
+};
+export type Line = { id:string; name:string; img?:string; quantity:number };
+export function offer(market:Market, id:string, count:number) {
+  const product=market.products.find(p=>p.id===id);
+  const stock=market.location ? market.inventory?.[id] ?? 0 : null;
+  const issue=market.issue || (!product ? 'Menüde bulunmuyor' :
+    stock===0 ? 'Bu otomatta tükendi' :
+    stock!==null && count>stock ? 'Stokta yalnızca '+stock+' adet var' : '');
+  return {product,stock,issue,canAdd: !issue && (stock===null || count<stock)};
+}
+export function adjust(lines:Line[],market:Market,id:string,delta:1|-1,img?:string) {
+  const line=lines.find(l=>l.id===id);
+  const quote=offer(market,id,line?.quantity ?? 0);
+  if(delta===1 && !quote.canAdd) return lines;
+  if(!line) return delta===1 && quote.product ?
+    [...lines,{id,name:quote.product.name,img,quantity:1}] : lines;
+  return lines.map(l=>l.id===id ? {...l,quantity:l.quantity+delta} : l).filter(l=>l.quantity>0);
+}
+export function summarize(lines:Line[],market:Market) {
+  const cart=lines.map(line=>{
+    const quote=offer(market,line.id,line.quantity);
+    const cents=quote.product && !quote.issue ? Math.round(quote.product.price*100)*line.quantity : 0;
+    return {...line,...quote,name:quote.product?.name ?? line.name,cents};
+  });
+  return {cart,count:cart.reduce((n,l)=>n+l.quantity,0),blocked:cart.some(l=>!!l.issue),
+    totalAmount:cart.reduce((n,l)=>n+l.cents,0)/100};
+}

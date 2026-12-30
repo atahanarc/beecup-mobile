@@ -23,3 +23,11 @@ Aynı projenin VITE_FIREBASE_ değişkenleri ortamda tanımlıysa node scripts/f
 - Ödeme ve teslim doğrulaması bağlanana kadar QR, sepet ve bakiye ekranları başarılı işlem bildirmemeli.
 
 Tanılama son 30 hata kodunu yalnızca bellekte tutar. Uzak izleme kurulmamıştır.
+
+## Sepet için iPhone kontrolleri
+
+- Genel menüden aynı ürünü iki kez ekle. Sepette tek satır, iki adet ve tahmini toplam görünmeli.
+- BeeBul’dan o üründen yalnızca bir adet bulunan açık bir otomat seç. İki adetlik satır stok uyarısıyla görünmeli ve toplama girmemeli. Adedi bire indirince satır tutarı toplama dönmeli ve artı düğmesi devre dışı kalmalı.
+- Ürün başka bir otomatta tükenmişse o noktaya geçince uyarıyı kontrol et. İlk noktaya dönünce adet korunmalı.
+- Test ortamında fiyatı değiştir. Ürün detayı ve sepet güncellenmeli. Firestore çevrimdışı önbelleğe geçtiğinde ekleme engellenmeli. Bağlantı gelince tekrar kontrol et.
+- Sepet yalnızca bellekte tutulur. Ödeme öncesinde sunucuda fiyat ve stok doğrulaması ile rezervasyon gerekir. Mobil kontrol stok ayırmaz.

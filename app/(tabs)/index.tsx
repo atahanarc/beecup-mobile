@@ -1,10 +1,11 @@
+import {useCart} from '../../context/CartContext';
 import {filterMenu, productFromPanel, saleInventory, type Product} from '../../services/catalogue';
 import {recordFailure} from '../../services/diagnostics';
 import { ProductPhoto } from '../../components/ProductPhoto';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, onSnapshot, getDocs } from 'firebase/firestore';
+import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { Apple, Bell, ChevronDown, Coffee, MapPin, Salad, Sandwich, Search, Sparkles, Star, Utensils, X } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Dimensions, FlatList, ImageBackground, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -174,6 +175,8 @@ export default function HomeScreen() {
   const selectedLocationIdParam = Array.isArray(params.selectedLocationId) ? params.selectedLocationId[0] : params.selectedLocationId;
   const selectedLocationNameParam = Array.isArray(params.selectedLocationName) ? params.selectedLocationName[0] : params.selectedLocationName;
 
+  const {setMarket}=useCart();
+  const [pricesVerified,setPricesVerified]=useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [menuError, setMenuError] = useState(false);
@@ -216,7 +219,11 @@ export default function HomeScreen() {
     const id=selectedLocationIdParam;
     setStock(undefined);
     if (!id || !db) return;
-    return onSnapshot(doc(db,'locations',id), snapshot => {
+    return onSnapshot(doc(db,'locations',id), {includeMetadataChanges:true}, snapshot => {
+      if(snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) {
+        setStock({id,items:{},error:'Güncel stok doğrulanamadı.'});
+        return;
+      }
       const data = snapshot.data();
       const error = !data ? 'Bu konum bulunamadı.' : data.status === 'maintenance'
         ? 'Bu otomat bakımda.' : data.status !== 'active' ? 'Bu otomat satışa kapalı.' : undefined;
@@ -229,11 +236,11 @@ export default function HomeScreen() {
 
   useEffect(() => {
     if (!db) { setLoading(false); return; }
-    let active = true;
     setLoading(true);
     setMenuError(false);
-    getDocs(collection(db,'products')).then(snapshot=>{
-      if (!active) return;
+    return onSnapshot(collection(db,'products'),{includeMetadataChanges:true},snapshot=>{
+      setPricesVerified(!snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites);
+      setLoading(false);
       const rows = snapshot.docs.flatMap(d=>{
         const item = productFromPanel(d.id,d.data());
         if (!item) recordFailure('record');
@@ -241,14 +248,20 @@ export default function HomeScreen() {
       });
       setProducts(rows);
       setMenuError(!snapshot.empty && !rows.length);
-    }).catch(error=>{
-      if (!active) return;
+    },error=>{
+      setLoading(false);
       recordFailure('catalogue',error);
       setProducts([]);
       setMenuError(true);
-    }).finally(()=>{ if(active) setLoading(false); });
-    return ()=>{active=false;};
+    });
   }, [retry]);
+
+  useEffect(()=>{
+    const issue=loading ? 'Menü yükleniyor…' : menuError || !pricesVerified ? 'Fiyat doğrulanamadı' :
+      selectedLocationIdParam && !selected ? 'Stok kontrol ediliyor…' : selected?.error;
+    setMarket({products, location:selectedLocationIdParam ? currentLocation : undefined,
+      inventory:selected?.items,issue});
+  },[products,loading,menuError,pricesVerified,selectedLocationIdParam,currentLocation,selected,setMarket]);
 
   const available = React.useMemo(()=>locationInventory === null ? products :
     products.filter(p=>locationInventory[p.id]>0),[products,locationInventory]);
