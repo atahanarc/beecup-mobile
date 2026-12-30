@@ -3,6 +3,7 @@ import type {Auth} from 'firebase/auth';
 import {promoRequest,promoError} from './usePromo';
 
 type Details={
+  membership?:{name:string;orders:number;next:string|null;remaining:number};
   badges:{name:string;unit:string;count:number;goal:number}[];
   birthday:{stars:number;state:'off'|'missing'|'waiting'|'claimed'|'ready'};
 };
@@ -32,7 +33,9 @@ export function usePerks(auth:Auth|null|undefined,uid:string,origin:string|undef
     b.state==='missing'?'Doğum gününde '+b.stars+' yıldız kazan. Tarihini yalnızca bir kez kaydedebilirsin.':
     b.state==='ready'?'İyi ki doğdun! Bugün '+b.stars+' yıldız seni bekliyor.':
     'Doğum gününde buraya gel, '+b.stars+' yıldızını al. 29 Şubat doğumlular Şubat’ın 28 gün sürdüğü yıllarda 28 Şubat’ta alabilir.';
-  return {data,busy,message,date,edit,summary,run,
+  const level=data?.membership;
+  const progress=level?(level.next?level.next+' seviyesine '+level.remaining+' ücretli teslimat kaldı.':'En üst seviyedesin.')+' Seviyene özel kampanyaları ana sayfada görebilirsin.':'';
+  return {level,progress,data,busy,message,date,edit,summary,run,
     action:b?.state==='missing'?'saveBirthDate':b?.state==='ready'?'birthday':'perks',
     label:busy?'Kontrol ediliyor…':b?.state==='missing'?'Tarihi kaydet':b?.state==='ready'?'Hediyemi al':'Yenile'};
 }

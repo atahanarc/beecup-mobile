@@ -1,6 +1,7 @@
+import {notifyMember} from '../services/memberAlerts';
 import React,{useState,useCallback} from 'react';
 import {useFocusEffect} from 'expo-router';
-import {Alert,ScrollView,Text,TouchableOpacity,useWindowDimensions} from 'react-native';
+import {AppState,Alert,ScrollView,Text,TouchableOpacity,useWindowDimensions} from 'react-native';
 import {auth} from '../firebase';
 import {promoRequest,promoError} from '../services/usePromo';
 
@@ -12,15 +13,22 @@ export default function Offers({uid}:{uid:string}){
   const {width}=useWindowDimensions();
   useFocusEffect(useCallback(()=>{
     let live=true;
+    let running=false;
     async function refresh(){
+      if(running || AppState.currentState!=='active')return;
+      running=true;
       try{
         const data=await promoRequest(auth,uid,origin,{action:'featured'});
-        if(live)set(data.items);
-      }catch{if(live)set([]);}
+        if(live){
+          set(data.items);
+          void notifyMember(uid,data.items,()=>live).catch(()=>{});
+        }
+      }catch{if(live)set([]);}finally{running=false;}
     }
     void refresh();
+    const sub=AppState.addEventListener('change',v=>{if(v==='active')void refresh();});
     const timer=setInterval(refresh,120000);
-    return ()=>{live=false;clearInterval(timer);};
+    return ()=>{live=false;sub.remove();clearInterval(timer);};
   },[uid]));
   async function claim(code:string){
     if(busy)return;

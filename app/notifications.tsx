@@ -1,3 +1,7 @@
+import Storage from '@react-native-async-storage/async-storage';
+import {onAuthStateChanged} from 'firebase/auth';
+import {auth} from '../firebase';
+import {alertKey} from '../services/discovery';
 import * as Notifications from 'expo-notifications';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { useRouter } from 'expo-router';
@@ -16,7 +20,7 @@ const track = {false:'#D9DFD5', true:'#4F772D'};
 async function ask(channelId:string) {
   if (Platform.OS === 'android') {
     const channel = await Notifications.setNotificationChannelAsync(channelId, {
-      name: channelId === lunchId ? 'Öğle molası' : 'Menü haberleri',
+      name: channelId === lunchId ? 'Öğle molası' : channelId==='bee-rewards'?'BeeCup ödülleri':'Menü haberleri',
       importance: Notifications.AndroidImportance.DEFAULT,
     });
     if (channel?.importance === Notifications.AndroidImportance.NONE) return false;
@@ -28,6 +32,17 @@ async function ask(channelId:string) {
 
 export default function NotificationSettings() {
   const router = useRouter();
+  const [uid,user]=useState('');
+  const [choices,choose]=useState<Record<string,boolean>>({});
+  useEffect(()=>auth && onAuthStateChanged(auth,account=>{
+    const id=account?.emailVerified?account.uid:'';
+    user(id);choose({});
+    if(id)for(const kind of ['birthday','offers']){
+      Storage.getItem(alertKey(id,kind)).then(v=>{
+        if(auth?.currentUser?.uid===id)choose(old=>({...old,[kind]:v==='1'}));
+      }).catch(()=>setNotice('Bildirim tercihleri okunamadı.'));
+    }
+  }),[]);
   const [time,setTime] = useState('12:00');
   const [on,setOn] = useState(false);
   const [remote,setRemote] = useState(!!news?.enabled());
@@ -58,18 +73,22 @@ export default function NotificationSettings() {
     return () => { active = false; sub.remove(); };
   },[]);
   const changing = React.useRef(false);
-  async function change(kind:'lunch'|'news', enabled:boolean, when = time) {
+  async function change(kind:'lunch'|'news'|'offers'|'birthday', enabled:boolean, when = time) {
     if (busy || changing.current) return;
     changing.current = true;
     setBusy(true); setNotice('');
     try {
       if (enabled) {
-        if (!await ask(kind === 'lunch' ? lunchId : 'beecup-news')) {
+        if (!await ask(kind === 'lunch' ? lunchId : kind==='news'?'beecup-news':'bee-rewards')) {
           setBlocked(true); return;
         }
         setBlocked(false);
       }
-      if (kind === 'news') {
+      if(kind==='offers'||kind==='birthday'){
+        if(!uid || auth?.currentUser?.uid!==uid)return;
+        await Storage.setItem(alertKey(uid,kind),enabled?'1':'0');
+        if(auth?.currentUser?.uid===uid)choose(old=>({...old,[kind]:enabled}));
+      }else if (kind === 'news') {
         if (news) setRemote(await news.setEnabled(enabled));
       } else {
         if (enabled) {
@@ -110,6 +129,16 @@ export default function NotificationSettings() {
             <Text style={[s.time,h===time && {color:'white'}]}>{h}</Text>
           </Pressable>)}</View>
       </View>
+      {uid && <View style={s.card}>
+        {(['offers','birthday'] as const).map(kind=>{
+          const label=kind==='offers'?'Yıldız kampanyaları':'Doğum günü hediyesi';
+          return <View key={kind} style={s.row}><Text style={s.name}>{label}</Text>
+            <Switch accessibilityLabel={label} disabled={busy || choices[kind]===undefined}
+              value={!!choices[kind]} onValueChange={v=>change(kind,v)} trackColor={track}/>
+          </View>;
+        })}
+        <Text style={s.body}>Bu cihazda ana sayfayı açtığında yeni fırsatları kontrol ederiz. Uygulama kapalıyken bildirim gönderilmez.</Text>
+      </View>}
       {news && <View style={s.card}>
         <View style={s.row}>
           <Bell color="#4F772D" size={22}/>

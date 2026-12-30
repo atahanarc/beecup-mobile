@@ -1,3 +1,4 @@
+import {suggest} from '../../services/discovery';
 import Offers from '../../components/Offers';
 import {useFavorites} from '../../services/useFavorites';
 import {useCart} from '../../context/CartContext';
@@ -8,7 +9,7 @@ import HomeTop from '../../components/HomeTop';
 import {picks,pickMeals} from '../../services/home';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { onAuthStateChanged } from 'firebase/auth';
-import { collection, doc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
 import { Apple, Heart, Coffee, Salad, Sandwich, Search, Sparkles, Star, Utensils } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Dimensions, FlatList, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -23,6 +24,7 @@ const EMPTY_STOCK:Record<string,number>={};
 const CATEGORIES = [
   { id: "Tümü", label: "Tümü", Icon: Utensils },
   { id: "Çok Sevilenler", label: "Popüler", Icon: Star },
+  { id: "Sana özel", label: "Sana özel", Icon: Sparkles },
   { id: "Favorilerim", label: "Favoriler", Icon: Heart },
   { id: "Bowl", label: "Bowl", Icon: Salad },
   { id: "Salata", label: "Salata", Icon: Utensils },
@@ -84,7 +86,7 @@ const HomeHeader = ({ available, stockLabel, currentUser, currentLocation, route
 
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 15 }}>
         <Text style={styles.sectionTitleNoPad}>
-          {searchQuery ? "Arama Sonuçları" : (activeCat === "Çok Sevilenler" ? "Popüler Lezzetler" : activeCat === "Tümü" ? "Tüm Ürünler" : activeCat==="Favorilerim" || options.some(p=>p.label===activeCat)?activeCat:`${activeCat} Menüsü`)}
+          {searchQuery ? "Arama Sonuçları" : (activeCat === "Çok Sevilenler" ? "Popüler Lezzetler" : activeCat === "Tümü" ? "Tüm Ürünler" : activeCat==="Sana özel" || activeCat==="Favorilerim" || options.some(p=>p.label===activeCat)?activeCat:`${activeCat} Menüsü`)}
         </Text>
         <TouchableOpacity onPress={() => { setSearchQuery(""); setActiveCat("Tümü"); }}><Text style={{ color: '#4F772D', fontWeight: 'bold', fontSize: 12 }}>Tümü</Text></TouchableOpacity>
       </View>
@@ -201,8 +203,24 @@ export default function HomeScreen() {
     return ()=>setAssistantMenu(null);
   },[available,loading,menuError,products,selectedLocationIdParam]);
   const favorites=useFavorites(currentUser?.uid);
+  const uid=currentUser?.uid;
+  const [recent,remember]=useState<{uid:string;ids:string[]}>();
+  useEffect(()=>{
+    remember(undefined);
+    if(!uid || !db)return;
+    const history=query(collection(db,'users',uid,'orderHistory'),orderBy('createdAt','desc'),limit(20));
+    return onSnapshot(history,{includeMetadataChanges:true},snapshot=>{
+      if(auth?.currentUser?.uid!==uid || snapshot.metadata.fromCache)return;
+      const ids=snapshot.docs.flatMap(d=>{
+        const row=d.data();
+        return row.state==='delivered' && Array.isArray(row.items)?row.items.map(line=>line.id):[];
+      });
+      remember({uid,ids});
+    },()=>remember(undefined));
+  },[uid]);
   const special=picks.some(p=>p.label===activeCat);
-  const filteredProducts = activeCat==='Favorilerim'?available.filter(p=>favorites.ids.includes(p.id)):special && !searchQuery.trim()?pickMeals(available,activeCat):filterMenu(available,activeCat,searchQuery);
+  const filteredProducts = activeCat==='Sana özel'?
+    suggest(products,available,favorites.ids,recent && recent.uid===uid?recent.ids:[]):activeCat==='Favorilerim'?available.filter(p=>favorites.ids.includes(p.id)):special && !searchQuery.trim()?pickMeals(available,activeCat):filterMenu(available,activeCat,searchQuery);
   const resetLocation = () => router.replace('/(tabs)');
   const failure = !db ? 'Firebase ayarları eksik veya geçersiz.' : menuError
     ? 'Menü yüklenemedi.' : selected?.error;
@@ -297,10 +315,13 @@ export default function HomeScreen() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
+            ListFooterComponent={activeCat==='Sana özel' && filteredProducts.length?
+              <Text style={{padding:20,color:'#47613D'}}>Favorilerine ve son siparişlerinde teslim aldığın ürünlere göre seçildi.</Text>:undefined}
             ListEmptyComponent={
               <View style={{ padding: 40, alignItems: 'center' }}>
                 <Text style={{ color: '#999', textAlign: 'center' }}>
                   {failure || (selectedLocationIdParam && !selected ? 'Stok kontrol ediliyor…' :
+                    activeCat==='Sana özel' ? !available.length?'Şu an önerilebilecek ürün yok.':'Öneri için menüden sevdiğin ürünlere kalp bırak veya başka bir otomat seç.' :
                     activeCat==='Favorilerim' ? favorites.ids.length?'Burada stokta olan favorin yok.':'Kalbe dokunarak bu cihazda favorilerine ürün ekleyebilirsin.' :
                     locationInventory ? !available.length ? 'Bu dolapta şu an stokta ürün yok.' :
                       searchQuery ? 'Bu dolapta aramana uygun ürün yok.' : 'Bu kategoride ürün kalmadı.' : 'Ürün bulunamadı.')}

@@ -7,6 +7,10 @@ import {usePerks} from '../services/usePerks';
 export default function Perks({uid}:{uid:string}){
   const p=usePerks(auth,uid,process.env.EXPO_PUBLIC_ACCOUNT_ORIGIN);
   return <View style={{gap:12}}>
+    {p.level && <View style={{backgroundColor:'#FFF1CA',borderRadius:18,padding:16,gap:6}}>
+      <Text style={{fontWeight:'800',fontSize:18,color:'#193C29'}}>{p.level.name} · {p.level.orders} ücretli teslimat</Text>
+      <Text style={{lineHeight:20,color:'#193C29'}}>{p.progress}</Text>
+    </View>}
     {p.data?.badges.map(b=>{
       const earned=b.count>=b.goal;
       return <View key={b.name} style={{padding:16,borderRadius:18,backgroundColor:earned?'#193C29':'white',flexDirection:'row',alignItems:'center',gap:14}}>
