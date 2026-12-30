@@ -238,7 +238,7 @@ export default function ProfileScreen() {
         birthDate: birthDate.toISOString(),
         allowSms,
         allowEmail,
-        points: 50, // Hoşgeldin puanı
+        points: 5, // Hoşgeldin puanı
         balance: 0,
         createdAt: new Date().toISOString()
       });
