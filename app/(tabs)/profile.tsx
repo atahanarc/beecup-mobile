@@ -1,6 +1,7 @@
+import StarHistory from '../../components/StarHistory';
 import {recordFailure} from '../../services/diagnostics';
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import {
   AlertCircle,
   Calendar,
@@ -231,7 +232,9 @@ export default function ProfileScreen() {
       await updateProfile(userCredential.user, { displayName: fullName });
 
       // Save extended profile
-      await setDoc(doc(db, "users", userCredential.user.uid), {
+      const batch=writeBatch(db);
+      batch.set(doc(db,'users',userCredential.user.uid,'starHistory','welcome'),{kind:'welcome',delta:5,createdAt:serverTimestamp()});
+      batch.set(doc(db, "users", userCredential.user.uid), {
         fullName,
         email,
         phone,
@@ -243,6 +246,7 @@ export default function ProfileScreen() {
         createdAt: new Date().toISOString()
       });
 
+      await batch.commit();
       setUser({ ...userCredential.user, displayName: fullName });
     } catch (error: any) {
       setErrorMsg(error.message);
@@ -371,6 +375,7 @@ export default function ProfileScreen() {
         <Text style={{color:'#36571F',lineHeight:21}}>Seçtiğin otomatta stokta olan her ürün dahil. Fiyat sınırı yok.</Text>
         <Text style={{color:'#36571F',lineHeight:21}}>Üyeliğe 5 yıldız, ilk bakiye yüklemene 10 yıldız. Her yüklemede alt sınır 400 TL.</Text>
         <Text style={{color:'#546250'}}>Bakiye yükleme ve ödül teslimi henüz açılmadı.</Text>
+        <StarHistory key={user.uid} uid={user.uid}/>
       </View>
 
       {/* Menu Section: Hesabım */}
