@@ -1,3 +1,5 @@
+import {useCart} from '../context/CartContext';
+import {repeatOrder} from '../services/cart';
 import {router} from 'expo-router';
 import {onAuthStateChanged} from 'firebase/auth';
 import {collection,limit,onSnapshot,orderBy,query,startAfter,type QueryDocumentSnapshot} from 'firebase/firestore';
@@ -30,6 +32,7 @@ export default function Orders(){
 }
 
 function History({uid}:{uid:string}){
+  const {cart,market,repeat}=useCart();
   const [pages,setPages]=useState<QueryDocumentSnapshot[]>([]);
   const [next,setNext]=useState<QueryDocumentSnapshot>();
   const [rows,setRows]=useState<CustomerOrder[]>();
@@ -66,6 +69,7 @@ function History({uid}:{uid:string}){
     ListEmptyComponent={cached?undefined:<Text style={s.note}>{pages.length?'Daha eski sipariş yok.':'Henüz siparişin yok.'}</Text>}
     renderItem={({item})=>{
       const expanded=open===item.id;
+      const quote=expanded && item.state==="delivered" ? repeatOrder(cart,market,item.items) : null;
       return <View style={s.card}>
         <Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>setOpen(expanded?undefined:item.id)}>
           <Text style={s.label}>{item.machineName}</Text>
@@ -79,6 +83,16 @@ function History({uid}:{uid:string}){
             <Text style={s.product}>{line.quantity} × {line.name}</Text>
             <Text>{item.starCost ? 'Ödül' : money(line.quantity*line.unitCents)}</Text>
           </View>)}
+          {quote && (quote.lines?<View>
+            <Text style={s.muted}>{market.location} · Güncel fiyatlarla yeni sepet toplamı {money(Math.round(quote.total*100))}</Text>
+            <Pressable accessibilityRole="button" onPress={()=>{
+              if(auth?.currentUser?.uid!==uid)return;
+              repeat(item.items);
+              router.push('/(tabs)/cart');
+            }}><Text style={s.action}>Tekrar sepete ekle</Text></Pressable>
+          </View>:<Pressable onPress={()=>router.push('/(tabs)/beebul')}>
+            <Text style={s.muted}>{quote.error}</Text><Text style={s.action}>BeeBul’u aç</Text>
+          </Pressable>)}
           <Text selectable style={s.muted}>Sipariş no · {item.id}</Text>
           <Text style={s.muted}>Son güncelleme · {date(item.updatedAt)}</Text>
           {item.state==='reserved' && <Text style={s.muted}>Rezervasyon bitişi · {date(item.expiresAt)}</Text>}

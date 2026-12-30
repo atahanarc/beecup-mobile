@@ -49,3 +49,23 @@ export function rewardReview(quote:ReturnType<typeof review>,id:string,points:nu
   if(!quote || !item || !Number.isSafeInteger(points) || points<15) return null;
   return {...quote,reward:true,items:[{...item,quantity:1}],amountCents:item.unitCents};
 }
+
+// A repeat adds whole quantities to the current basket. Never reuse old prices or payment.
+export function repeatOrder(lines:Line[],market:Market,items:{id:string;quantity:number}[]){
+  if(!market.locationId || !market.location)return {error:'Önce BeeBul’dan bir otomat seç.'};
+  if(market.issue)return {error:market.issue};
+  const next=lines.slice();
+  if(!items.length)return {error:'Sipariş boş.'};
+  for(const {id,quantity} of items){
+    const index=next.findIndex(l=>l.id===id);
+    const total=(next[index]?.quantity??0)+quantity;
+    if(!Number.isSafeInteger(quantity)||quantity<1||!Number.isSafeInteger(total))return {error:'Adet geçersiz.'};
+    const {product,issue}=offer(market,id,total);
+    if(!product || issue)return {error:product?product.name+' · '+issue:'Ürün artık menüde yok.'};
+    const line={id,name:product.name,img:product.imgPackaged,quantity:total};
+    if(index<0)next.push(line);
+    else next[index]=line;
+  }
+  if(next.length>50 || !review(next,market))return {error:'Önce mevcut sepetini kontrol et.'};
+  return {lines:next,total:summarize(next,market).totalAmount};
+}

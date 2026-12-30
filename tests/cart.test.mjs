@@ -53,3 +53,17 @@ test('a reward selects just one unit without mutating the paid basket',()=>{
   assert.equal(gift.amountCents,3215);
   assert.equal(quote.items[0].quantity,2);
 });
+
+import {repeatOrder} from '../services/cart.ts';
+test('repeat respects current prices, combines quantities and rejects partial baskets',()=>{
+  const m={products:[{id:'x',price:14.75,name:'X'}],locationId:'m',location:'GSÜ',inventory:{x:3}};
+  const old=[{id:'x',quantity:2,unitCents:50}];
+  const basket=[{id:'x',name:'X',quantity:1}];
+  assert.equal(repeatOrder(basket,m,old).total,44.25);
+  assert.equal(repeatOrder(basket,m,old).lines[0].quantity,3);
+  assert.ok(repeatOrder(basket,m,[...old,{id:'absent',quantity:1}]).error);
+  assert.ok(repeatOrder(basket,{...m,inventory:{x:2}},old).error);
+  assert.ok(repeatOrder(basket,{...m,locationId:undefined},old).error);
+  assert.ok(repeatOrder(basket,{...m,issue:'offline'},old).error);
+  assert.equal(basket[0].quantity,1);
+});

@@ -1,10 +1,11 @@
 import React, { createContext, useContext, useState } from 'react';
-import { adjust, summarize, type Line, type Market } from '../services/cart';
+import { repeatOrder, adjust, summarize, type Line, type Market } from '../services/cart';
 
 function useBasket() {
   const [lines,setLines]=useState<Line[]>([]);
   const [market,setMarket]=useState<Market>({products:[],issue:'Menü kontrol ediliyor…'});
   return {...summarize(lines,market),market,setMarket,
+    repeat:(items:{id:string;quantity:number}[])=>setLines(old=>repeatOrder(old,market,items).lines??old),
     addToCart:(id:string,img?:string)=>setLines(old=>adjust(old,market,id,1,img)),
     decrease:(id:string)=>setLines(old=>adjust(old,market,id,-1)),
     removeFromCart:(id:string)=>setLines(old=>old.filter(line=>line.id!==id)),
