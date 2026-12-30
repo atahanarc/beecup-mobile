@@ -1,7 +1,7 @@
 import {mobileNumber,phoneHelp,requestClosure,confirmation} from '../../services/account';
 import EmailStatus from '../../components/EmailStatus';
 import {verification} from '../../services/useVerification';
-import StarHistory from '../../components/StarHistory';
+import Rewards from '../../components/Rewards';
 import {recordFailure} from '../../services/diagnostics';
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
@@ -94,6 +94,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 export default function ProfileScreen() {
   const params = useLocalSearchParams(); // Params access
   const [user, setUser] = useState<any>(null);
+  const [cached,setCached]=useState(false);
   const [userData, setUserData] = useState<any>(null); // Firestore Data
   const [loading, setLoading] = useState(true);
 
@@ -143,7 +144,8 @@ export default function ProfileScreen() {
       setLoading(false);
       if (!current) return;
       setPassword('');
-      stopProfile = onSnapshot(doc(store,'users',current.uid), snapshot => {
+      stopProfile = onSnapshot(doc(store,'users',current.uid), {includeMetadataChanges:true}, snapshot => {
+        setCached(snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites);
         setUserData(snapshot.data() ?? null);
       }, error => {
         recordFailure('profile',error);
@@ -392,22 +394,12 @@ export default function ProfileScreen() {
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <Text style={styles.profileName}>{user?.displayName || 'BeeCup Üyesi'}</Text>
           <Text style={styles.profileEmail}>{user?.email}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
-            <Text style={{ fontSize: 13, color: '#4F772D', fontWeight: 'bold' }}>{Number.isFinite(userData?.points) ? userData.points : '—'} Yıldız</Text>
-            <Text style={{ fontSize: 13, color: '#ccc', marginHorizontal: 5 }}>|</Text>
-            <Text style={{ fontSize: 13, color: '#333' }}>₺{Number.isFinite(userData?.balance) ? userData.balance.toFixed(2) : '—'}</Text>
-          </View>
+
         </View>
       </View>
 
       {auth?.currentUser && auth.currentUser.uid===user.uid && <EmailStatus key={user.uid} account={auth.currentUser}/>}
-      <View style={{marginHorizontal:20,padding:18,backgroundColor:'#EFF5E8',borderRadius:18,gap:8}}>
-        <Text style={{fontWeight:'800',fontSize:18,color:'#132A13'}}>15 yıldızla dilediğin 1 ürün</Text>
-        <Text style={{color:'#36571F',lineHeight:21}}>Seçtiğin otomatta stokta olan her ürün dahil. Fiyat sınırı yok.</Text>
-        <Text style={{color:'#36571F',lineHeight:21}}>Üyeliğe 5 yıldız, ilk bakiye yüklemene 10 yıldız. Her yüklemede alt sınır 400 TL.</Text>
-        <Text style={{color:'#546250'}}>Bakiye yükleme ve ödül teslimi henüz açılmadı.</Text>
-        <StarHistory key={user.uid} uid={user.uid}/>
-      </View>
+      <Rewards key={user.uid} uid={user.uid} points={userData?.points} balance={userData?.balance} cached={cached && !!userData}/>
 
       {/* Menu Section: Hesabım */}
       <View style={styles.sectionContainer}>
@@ -436,7 +428,7 @@ export default function ProfileScreen() {
 
       {/* Menu Section: Diğer */}
       <View style={styles.sectionContainer}>
-        <Text style={styles.sectionTitle}>Diğer</Text>
+        <Text style={styles.sectionTitle}>Gizlilik ve oturum</Text>
 
         <TouchableOpacity style={styles.menuItem} onPress={() => setActiveModal('legal')}>
           <View style={styles.menuIconBox}><FileText size={20} color="#333" /></View>
@@ -584,7 +576,7 @@ const styles = StyleSheet.create({
   // Dashboard Styles (Redesigned)
   dashboardScroll: { paddingBottom: 100, backgroundColor: '#F9F9F9' },
 
-  profileHeader: { flexDirection: 'row', alignItems: 'center', padding: 25, paddingTop: 60, backgroundColor: '#fff', marginBottom: 15, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
+  profileHeader: { flexDirection: 'row', alignItems: 'center', padding: 25, paddingTop: 24, backgroundColor: '#fff', marginBottom: 15, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
   avatarContainer: { width: 70, height: 70, borderRadius: 35, backgroundColor: '#f0f0f0', justifyContent: 'center', alignItems: 'center', marginRight: 20, borderWidth: 1, borderColor: '#ddd' },
   avatarText: { fontSize: 28, fontWeight: 'bold', color: '#888' },
   profileName: { fontSize: 20, fontWeight: 'bold', color: '#132A13' }, // Dark Green

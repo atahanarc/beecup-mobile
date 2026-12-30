@@ -1,18 +1,9 @@
-import React,{useState} from 'react';
+import React from 'react';
 import {View,Text,TouchableOpacity,StyleSheet} from 'react-native';
 import {db} from '../firebase';
 import {useStarHistory} from '../services/useStarHistory';
 
-export default function StarHistory({uid}:{uid:string}){
-  const [open,toggle]=useState(false);
-  return <View>
-    <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:open}} onPress={()=>toggle(!open)}>
-      <Text style={s.button}>{open?'Hareketleri gizle':'Yıldız hareketlerim'}</Text>
-    </TouchableOpacity>
-    {open && <Entries uid={uid}/>}
-  </View>;
-}
-function Entries({uid}:{uid:string}){
+export function Entries({uid}:{uid:string}){
   const {message,rows,again,newer,older}=useStarHistory(db,uid);
   return <View>
     {!!message && <Text style={s.note}>{message}</Text>}
