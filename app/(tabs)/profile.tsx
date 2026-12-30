@@ -1,3 +1,4 @@
+import Promo from '../../components/Promo';
 import Invitations from '../../components/Invitations';
 import {mobileNumber,phoneHelp,requestClosure,confirmation} from '../../services/account';
 import EmailStatus from '../../components/EmailStatus';
@@ -388,6 +389,7 @@ export default function ProfileScreen() {
 
       {auth?.currentUser && auth.currentUser.uid===user.uid && <EmailStatus key={user.uid} account={auth.currentUser}/>}
       <Rewards key={user.uid} uid={user.uid} points={userData?.points} balance={userData?.balance} cached={cached && !!userData}/>
+      <Promo key={"promo-"+user.uid} uid={user.uid}/>
 
       {/* Menu Section: Hesabım */}
       <View style={styles.sectionContainer}>
@@ -407,7 +409,7 @@ export default function ProfileScreen() {
 
         <View style={styles.separator} />
 
-        <Invitations key={user.uid} uid={user.uid}/>
+        <Invitations key={"invite-"+user.uid} uid={user.uid}/>
       </View>
 
       {/* Menu Section: Diğer */}
