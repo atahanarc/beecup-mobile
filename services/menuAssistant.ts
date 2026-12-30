@@ -39,6 +39,8 @@ function label(p: Product) {
 }
 
 export function answer(question: string, items:Product[]|null=menu): string {
+  const info = beeCupInfo(normalize(question));
+  if (info) return info;
   const guided = guideReply(question, items);
   if (guided) return guided;
   const q = normalize(question);
@@ -86,7 +88,7 @@ function siteKeys(site:Site) {
   return keys.filter(Boolean);
 }
 
-type Goal=import('./preference').Goal;
+type Goal='protein'|'light'|'budget'|'meal'|'portable'|'drink';
 function ranked(question:string,rows:Item[],goal:Goal,cat?:string) {
   const q=normalize(question);
   const amount=question.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:tl|lira|₺)/i) || q.match(/(?:en fazla|maksimum|butcem) (\d+)/);
@@ -115,6 +117,16 @@ function ranked(question:string,rows:Item[],goal:Goal,cat?:string) {
     (goal==='protein'?' · '+field(p)+' g protein':goal==='light'?' · '+field(p)+' kcal':'')).join('\n');
 }
 
+function beeCupInfo(q:string) {
+  if (/^(merhaba |selam )?(bee ?cup (nedir|ne ise yarar|ne yapiyor|nasil calisir)|siz kimsiniz|ne satiyorsunuz)$/.test(q))
+    return 'BeeCup, kavanozda öğünler sunan bir otomat ağı. Menüde ürünleri ve fiyatları inceleyebilir, BeeBul’da noktaları görebilirsin.';
+  if (/^(tesekkur\w*|sag ol|sagol|eyvallah)( ederim)?$/.test(q)) return 'Rica ederim! Afiyet olsun.';
+  if (/^(sen kimsin|ne yapabilirsin|yardim|merhaba|selam)$/.test(q))
+    return 'Ben BeeCup Asistan. Menüden seçim yapmana yardımcı olabilirim. “250 TL altı bir bowl öner” veya “En hafif wrap hangisi?” diye sorabilirsin.';
+  if (/^(iletisim|destek|size nasil ulasabilirim|bee ?cup iletisim)$/.test(q))
+    return 'Bize info@beecupco.com adresinden ulaşabilirsin.';
+}
+
 export function asksNearest(question:string) {
   return /\b(en yakin|yakinim|yakinda|cevrem|bana yakin|nearest)/.test(normalize(question));
 }
@@ -123,6 +135,8 @@ export function venueReply(question:string,sites:Site[]|null,memory:Memory,goal?
   const q=normalize(question).replace(/\bforum(?:dayim|da|dan)\b/g,'forum');
   if(/alerj|allerj|gluten|laktoz|intolerans|capraz bulas|yiyebilir mi|guvenli mi|haric|olmasin|without|siz\b|suz\b/.test(q)) return answer(question);
   if(/hastali|diyabet|tansiyon|hamile|ilac|tedavi/.test(q)) return 'Sağlık konusunda öneri veremem. İçerik için ürün etiketini kontrol edebilirsin.';
+  const info=beeCupInfo(q);
+  if(info) return info;
   const words=q.split(' ');
   if(/\b(?:kac|nedir|ne kadar)\b.*(?:kalori|protein)|(?:kalori|protein).*\b(?:kac|nedir|ne kadar)\b|en az protein|dusuk protein|en yuksek kalori/.test(q)) goal=undefined;
   else if(/\d+\s*(?:kcal|kalori|g\b|gr\b|gram)|stok|kac tane|fiyat|icinde|var mi/.test(q)) goal=undefined;
@@ -145,19 +159,31 @@ export function venueReply(question:string,sites:Site[]|null,memory:Memory,goal?
     if(!sites) return 'Dolap stoklarını doğrulayamadım. Biraz sonra tekrar dene.';
     if(matches.length>1) return 'Hangi noktayı kastediyorsun?\n'+matches.map(m=>m.name).join('\n');
     const gloria=sites.find(s=>normalize(s.name).startsWith('gloria'));
-    if(/\bforum\b/.test(q) && gloria) return 'Forum adını kayıtlı bir noktayla eşleştiremedim. '+gloria.name+' için mi soruyorsun? Öyleyse aşağıdan adını seçebilirsin.';
-    return 'Bu noktayı bulamadım. Aşağıdan bir dolap seçebilirsin.';
+    if(/\bforum\b/.test(q) && gloria) return 'Forum adını kayıtlı bir noktayla eşleştiremedim. '+gloria.name+' için mi soruyorsun? Öyleyse adını yazabilirsin.';
+    return 'Bu noktayı bulamadım. Başka bir dolap adı yazabilirsin.';
   }
   const nearest=!matches.length && asksNearest(question);
   if(nearest || matches.length) memory.pending=false;
   if(!sites && (nearest || named || stockQuestion || selection || memory.site)) return 'Dolap stoklarını doğrulayamadım. Biraz sonra tekrar dene.';
-  if(memory.pending && !/genel menu|tum konumlar/.test(q)) return 'Hangi dolaba bakayım? Aşağıdaki noktalardan birini seçebilirsin.';
+  if(memory.pending && !/genel menu|tum konumlar/.test(q)) return 'Hangi dolaba bakayım? Bir nokta adı yazabilirsin.';
   if(/genel menu|tum konumlar/.test(q)) {
     memory.site=undefined; memory.category=undefined; memory.budget=undefined; memory.pending=false;
     return 'Genel menü için ana sayfada konum seçimini kaldırabilirsin.';
   }
-  const closest=sites?.filter(s=>s.active && Number.isFinite(s.distanceVal))
+  // “En yakın otomatta wrap var mı?” checks that machine. “Yakınımda
+  // wrap nerede var?” searches other open machines with matching stock.
+  const searchStock=nearest && key && /ner(e|de)|hangi|bulabil|olan|bulunur/.test(q) && !/en yakin (otomat|dolap)(ta|da)\b/.test(q);
+  const nearby=sites?.filter(s=>s.active && Number.isFinite(s.distanceVal)) ?? [];
+  const filterWords=words.filter(w=>w.length>2 && !categories[w] && !['var','kac','tane','stok','hangi','icin','bir','olan','kalan','daha','urun'].includes(w)
+    && catalogue?.some(p=>normalize(p.name).split(' ').includes(w)));
+  const matchesName=(p:Item)=>filterWords.every(w=>normalize(p.name).split(' ').includes(w));
+  if(searchStock && nearby.length && !catalogue?.length) return 'Menüyü doğrulayamadım. Biraz sonra tekrar dene.';
+  const closest=nearby.filter(s=>!searchStock || catalogue?.some(p=>s.stock[p.id]>0 && mealType(p)===normalize(categories[key]) && matchesName(p)))
     .sort((a,b)=>a.distanceVal!-b.distanceVal!)[0];
+  if(searchStock && nearby.length && !closest) {
+    memory.site=undefined; memory.category=undefined; memory.budget=undefined;
+    return 'Mesafesini hesaplayabildiğim açık otomatlarda bu ürün için stok görünmüyor.';
+  }
   if(nearest && !closest) {
     memory.site=undefined;
     memory.pending=true;
@@ -166,7 +192,8 @@ export function venueReply(question:string,sites:Site[]|null,memory:Memory,goal?
   const id=matches[0]?.id || (nearest ? closest?.id : memory.site || selection || closest?.id);
   const site=sites?.find(s=>s.id===id);
   const follow=/^(peki|ya |en ucuz|en uygun|en hesapli|proteini|en yuksek|en dusuk|kac tane|hangisi)/.test(q);
-  const cat=key ? categories[key] : follow ? memory.category : undefined;
+  const sameSite=!matches.length || memory.site===matches[0].id;
+  const cat=key ? categories[key] : follow && sameSite ? memory.category : undefined;
   memory.category=cat;
   const budget=question.match(/\d+(?:[.,]\d{1,2})?\s*(?:tl|lira|₺)/i)?.[0];
   if(budget) memory.budget=budget+(/\balti(nd[ae])?\b/.test(q)?' altı':'');
@@ -184,7 +211,7 @@ export function venueReply(question:string,sites:Site[]|null,memory:Memory,goal?
     return answer(question+(cat && !key ? ' '+cat : ''));
   }
   memory.site=site.id;
-  const title=(nearest?'En yakın açık otomat · ':'')+site.name+(site.distance?' · '+site.distance+' (kuş uçuşu)':'')+'\n';
+  const title=(searchStock?'Stok bulunan en yakın açık otomat · ':nearest?'En yakın açık otomat · ':'')+site.name+(site.distance?' · '+site.distance+' (kuş uçuşu)':'')+'\n';
   if(nearest && !key && !stockQuestion && !goal && !/menu|urun|fiyat|oner|tl|lira/.test(q))
     return title+(site.address || 'Yol tarifi için BeeBul’u açabilirsin.')+'\nBu dolaptaki ürünleri görmek için “Ne var?” yaz.';
   if(!site.active) return title+'Bu dolap şu an satışa kapalı.';
@@ -192,9 +219,8 @@ export function venueReply(question:string,sites:Site[]|null,memory:Memory,goal?
   const inStock=catalogue.filter(p=>site.stock[p.id]>0);
   if(!inStock.length) return title+'Şu anda stokta ürün görünmüyor.';
   let items=cat ? inStock.filter(p=>mealType(p)===normalize(cat)) : inStock;
-  const specifics=words.filter(w=>w.length>2 && !categories[w] && !['var','kac','tane','stok','hangi','icin','bir','olan','kalan','daha','urun'].includes(w)
-    && catalogue!.some(p=>normalize(p.name).split(' ').includes(w)));
-  if(specifics.length && (stockQuestion || named)) items=items.filter(p=>specifics.every(w=>normalize(p.name).split(' ').includes(w)));
+  const specifics=filterWords;
+  if(specifics.length && (stockQuestion || named || nearest)) items=items.filter(matchesName);
   if(!nearest && !cat && !specifics.length && /var mi/.test(q) && !/stok|urun|yemek|menu/.test(q))
     return title+'Hangi ürünü aradığını eşleştiremedim. Ürün adını veya kategorisini yazabilirsin.';
   if(!items.length) {
