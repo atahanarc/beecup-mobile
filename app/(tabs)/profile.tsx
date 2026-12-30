@@ -115,7 +115,7 @@ export default function ProfileScreen() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState(''); // Şimdi ad soyad birleşik alıyoruz basitleştirmek için veya ayırabiliriz
   const [phone, setPhone] = useState('');
-  const [birthDate, setBirthDate] = useState(new Date());
+  const [birthDate, setBirthDate] = useState('');
   const [calendarVisible, setCalendarVisible] = useState(false);
 
   const [showPassword, setShowPassword] = useState(false);
@@ -238,7 +238,7 @@ export default function ProfileScreen() {
         fullName,
         email,
         phone:number,
-        birthDate: birthDate.toISOString(),
+        ...(birthDate ? {birthDate} : {}),
         allowSms,
         allowEmail,
         points: 5, // Hoşgeldin puanı
@@ -326,7 +326,7 @@ export default function ProfileScreen() {
             <Calendar size={20} color="#4F772D" />
             <TouchableOpacity style={{ flex: 1, height: '100%', justifyContent: 'center' }} onPress={() => setCalendarVisible(true)}>
               <Text style={[styles.input, { textAlignVertical: 'center', paddingTop: 0 }]}>
-                {birthDate.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}
+                {birthDate ? birthDate.split('-').reverse().join('.') : 'Doğum tarihi (isteğe bağlı)'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -466,9 +466,9 @@ export default function ProfileScreen() {
               <TouchableOpacity onPress={() => setCalendarVisible(false)}><X size={24} color="#000" /></TouchableOpacity>
             </View>
             <RNCalendar
-              current={birthDate.toISOString().split('T')[0]}
+              current={birthDate || undefined}
               onDayPress={(day: any) => {
-                setBirthDate(new Date(day.timestamp));
+                setBirthDate(day.dateString);
                 setCalendarVisible(false);
               }}
               monthFormat={'MMMM yyyy'}

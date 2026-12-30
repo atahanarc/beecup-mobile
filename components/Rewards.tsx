@@ -1,3 +1,4 @@
+import Perks from './Perks';
 import React, {useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -5,7 +6,7 @@ import {ChevronRight, Star, X} from 'lucide-react-native';
 import {rewardSummary, walletText} from '../services/rewards';
 import {Entries} from './StarHistory';
 
-const tabs = ['Ödüllerim', 'Hareketler', 'Kurallar'];
+const tabs = ['Ödüllerim', 'Rozetlerim', 'Hareketler', 'Kurallar'];
 function Jar({fill}: {fill:number}) {
   const value = useRef(new Animated.Value(0)).current;
   useEffect(()=>{
@@ -81,8 +82,9 @@ export default function Rewards({uid,points,balance,cached}:Props){
             <Text style={s.copy}>15 yıldızla seçtiğin otomatta stokta olan herhangi bir ürünü alabilirsin. Fiyat sınırı yok.</Text>
             <Text style={s.copy}>Bakiye yükleme ve ikram teslimi henüz kullanıma açılmadı.</Text>
           </>}
-          {tab===1 && <View style={s.sheet}><Text style={s.heading}>Yıldız hareketlerim</Text><Entries uid={uid}/></View>}
-          {tab===2 && <View style={s.sheet}>
+          {tab===1 && <Perks uid={uid}/>}
+          {tab===2 && <View style={s.sheet}><Text style={s.heading}>Yıldız hareketlerim</Text><Entries uid={uid}/></View>}
+          {tab===3 && <View style={s.sheet}>
             <Text style={s.heading}>Nasıl yıldız kazanırım?</Text>
             <Text style={s.copy}>Üye olduğunda 5 yıldız, ilk başarılı bakiye yüklemende 10 yıldız kazanırsın. Her yükleme en az 400 TL olmalı.</Text>
             <Text style={s.copy}>Yeni üye olan arkadaşın e-postasını doğrulayıp davet kodunu kullandığında ikiniz de 5 yıldız kazanırsınız.</Text>
