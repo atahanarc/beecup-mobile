@@ -1,3 +1,5 @@
+import EmailStatus from '../../components/EmailStatus';
+import {verification} from '../../services/useVerification';
 import StarHistory from '../../components/StarHistory';
 import {recordFailure} from '../../services/diagnostics';
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
@@ -229,6 +231,7 @@ export default function ProfileScreen() {
     setErrorMsg(null);
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      void verification(userCredential.user).run('send');
       await updateProfile(userCredential.user, { displayName: fullName });
 
       // Save extended profile
@@ -370,6 +373,7 @@ export default function ProfileScreen() {
         </View>
       </View>
 
+      {auth?.currentUser && auth.currentUser.uid===user.uid && <EmailStatus key={user.uid} account={auth.currentUser}/>}
       <View style={{marginHorizontal:20,padding:18,backgroundColor:'#EFF5E8',borderRadius:18,gap:8}}>
         <Text style={{fontWeight:'800',fontSize:18,color:'#132A13'}}>15 yıldızla dilediğin 1 ürün</Text>
         <Text style={{color:'#36571F',lineHeight:21}}>Seçtiğin otomatta stokta olan her ürün dahil. Fiyat sınırı yok.</Text>
