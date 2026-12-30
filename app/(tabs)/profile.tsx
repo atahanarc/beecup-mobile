@@ -1,3 +1,4 @@
+import Invitations from '../../components/Invitations';
 import {mobileNumber,phoneHelp,requestClosure,confirmation} from '../../services/account';
 import EmailStatus from '../../components/EmailStatus';
 import {verification} from '../../services/useVerification';
@@ -24,7 +25,6 @@ import {
   KeyboardAvoidingView,
   Modal, Platform,
   ScrollView,
-  Share,
   StyleSheet,
   Text, TextInput, TouchableOpacity, View
 } from 'react-native';
@@ -175,18 +175,6 @@ export default function ProfileScreen() {
   const isPasswordValid = isMinLength && hasUpper && hasLower && hasNumber;
 
   // --- Actions ---
-
-  const handleShare = async () => {
-    try {
-      await Share.share({
-        message: 'BeeCup menüsünü keşfet: https://www.beecupco.com/menu',
-      });
-    } catch (error: any) {
-      console.log(error.message);
-    }
-  };
-
-
 
   const handleUpdateProfile = async () => {
     if (!user || !db || !auth?.currentUser || auth.currentUser.uid !== user.uid) return;
@@ -419,11 +407,7 @@ export default function ProfileScreen() {
 
         <View style={styles.separator} />
 
-        <TouchableOpacity style={styles.menuItem} onPress={handleShare}>
-          <View style={styles.menuIconBox}><Mail size={20} color="#333" /></View>
-          <Text style={styles.menuItemText}>Arkadaşını Davet Et</Text>
-          <ChevronRight size={20} color="#ccc" />
-        </TouchableOpacity>
+        <Invitations key={user.uid} uid={user.uid}/>
       </View>
 
       {/* Menu Section: Diğer */}
