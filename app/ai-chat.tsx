@@ -8,9 +8,24 @@ import { auth,db } from '../firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
 import {saleInventory} from '../services/catalogue';
 import {recordFailure} from '../services/diagnostics';
-import { venueReply } from '../services/menuAssistant';
+import * as Location from 'expo-location';
+import {withDistances} from '../services/locations';
+import { asksNearest,venueReply } from '../services/menuAssistant';
+async function position(prompt:boolean) {
+    try {
+        let permission=await Location.getForegroundPermissionsAsync();
+        if(prompt && !permission.granted && permission.canAskAgain)
+            permission=await Location.requestForegroundPermissionsAsync();
+        if(!permission.granted) return null;
+        const last=await Location.getLastKnownPositionAsync({maxAge:30000,requiredAccuracy:75}).catch(()=>null);
+        if(last) return last.coords;
+        const result=await Promise.race([Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}),
+            new Promise<null>(resolve=>setTimeout(()=>resolve(null),6000))]);
+        return result?.coords ?? null;
+    } catch {return null;}
+}
 const INITIAL_MESSAGES = [
-    { id: '1', text: "Hangi dolaba bakalım? Noktanın adını yaz ya da “250 TL altı bowl” diye sor. Ardından “En ucuzu?” diye devam edebilirsin.", sender: 'bot' }
+    { id: '1', text: "“En yakın otomat” veya bir noktanın adını yaz. İstersen “250 TL altı bowl” diye sor. Ardından “En ucuzu?” diye devam edebilirsin.", sender: 'bot' }
 ];
 
 export default function AIChatScreen() {
@@ -29,13 +44,19 @@ export default function AIChatScreen() {
             if(snapshot.metadata.fromCache) { setSites(null); return; }
             setSites(snapshot.docs.map(d=>{
                 const row=d.data();
-                return {id:d.id,name:String(row.name || 'BeeCup'),
+                return {id:d.id,latitude:row.latitude??row.lat,longitude:row.longitude??row.lng??row.long,name:String(row.name || 'BeeCup'),
                     address:[row.address,row.description,row.district].filter(v=>typeof v==='string').join(' '),
                     aliases:Array.isArray(row.aliases)?row.aliases.filter((v:unknown)=>typeof v==='string'):[],
                     active:row.status==='active',stock:saleInventory(row)};
             }));
             setWaiting(false);
         },error=>{recordFailure('locations',error);setWaiting(false);setSites(null)});
+    },[]);
+    const point=useRef<Location.LocationObjectCoords|null>(null);
+    React.useEffect(()=>{
+        let alive=true;
+        void position(false).then(coords=>{if(alive && !point.current) point.current=coords;});
+        return ()=>{alive=false;};
     },[]);
     const latest=useRef(sites);
     latest.current=sites;
@@ -60,8 +81,11 @@ export default function AIChatScreen() {
         setMessages(prev=>[...prev,msg]);
         setInputText('');
         try {
-            const goal=active && endpoint && user ? await classify(endpoint,()=>user.getIdToken(),question) : undefined;
-            const result=venueReply(question,latest.current,memory.current,goal);
+            const nearest=asksNearest(question);
+            if(nearest) point.current=await position(true);
+            const goal=!nearest && active && endpoint && user ? await classify(endpoint,()=>user.getIdToken(),question) : undefined;
+            const rows=latest.current;
+            const result=venueReply(question,rows ? withDistances(rows,point.current) : null,memory.current,goal);
             const reply={id:String(++sequence.current),text:result,sender:'bot',source:goal?'Gemini + BeeCup':'BeeCup'};
             setMessages(prev=>[...prev,reply]);
         } finally {lock.current=false;setBusy(false);}
@@ -120,7 +144,7 @@ export default function AIChatScreen() {
                 {busy && <Text style={{color:'#4F772D',paddingHorizontal:16}}>Menüye bakıyorum…</Text>}
                 <FlatList horizontal style={{flexGrow:0,flexShrink:0,height:54}} showsHorizontalScrollIndicator={false}
                     keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:12,gap:8,alignItems:"center"}}
-                    data={['En ucuz bowl','250 TL altı','En yüksek protein',...(sites||[]).filter(s=>s.active).map(s=>s.name)]}
+                    data={['En yakın otomat','En ucuz bowl','250 TL altı','En yüksek protein',...(sites||[]).filter(s=>s.active).map(s=>s.name)]}
                     keyExtractor={(_,i)=>String(i)}
                     renderItem={({item})=><TouchableOpacity style={{backgroundColor:'#EAF1DE',paddingHorizontal:14,minHeight:44,justifyContent:'center',borderRadius:22}} onPress={()=>sendMessage(item)}>
                         <Text numberOfLines={1} style={{fontSize:14,lineHeight:20,fontWeight:'600',color:'#284719'}}>{item}</Text>

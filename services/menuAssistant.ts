@@ -72,7 +72,7 @@ export function answer(question: string, items:Product[]|null=menu): string {
   return label(p) + '\n' + (p.desc || 'Menüde açıklama bulunmuyor.');
 }
 
-type Site={address?:string;aliases?:string[];id:string; name:string; active:boolean; stock:Record<string,number>};
+type Site={distanceVal?:number;distance?:string;address?:string;aliases?:string[];id:string; name:string; active:boolean; stock:Record<string,number>};
 type Memory={budget?:string;pending?:boolean;site?:string; category?:string};
 const categories:Record<string,string>={wrap:'Wrap',durum:'Wrap',salata:'Salata',bowl:'Bowl',sandvic:'Sandviç',icecek:'İçecek',atistirmalik:'Atıştırmalık'};
 function siteKeys(site:Site) {
@@ -115,6 +115,10 @@ function ranked(question:string,rows:Item[],goal:Goal,cat?:string) {
     (goal==='protein'?' · '+field(p)+' g protein':goal==='light'?' · '+field(p)+' kcal':'')).join('\n');
 }
 
+export function asksNearest(question:string) {
+  return /\b(en yakin|yakinim|yakinda|cevrem|bana yakin|nearest)/.test(normalize(question));
+}
+
 export function venueReply(question:string,sites:Site[]|null,memory:Memory,goal?:Goal) {
   const q=normalize(question).replace(/\bforum(?:dayim|da|dan)\b/g,'forum');
   if(/alerj|allerj|gluten|laktoz|intolerans|capraz bulas|yiyebilir mi|guvenli mi|haric|olmasin|without|siz\b|suz\b/.test(q)) return answer(question);
@@ -144,14 +148,22 @@ export function venueReply(question:string,sites:Site[]|null,memory:Memory,goal?
     if(/\bforum\b/.test(q) && gloria) return 'Forum adını kayıtlı bir noktayla eşleştiremedim. '+gloria.name+' için mi soruyorsun? Öyleyse aşağıdan adını seçebilirsin.';
     return 'Bu noktayı bulamadım. Aşağıdan bir dolap seçebilirsin.';
   }
-  if(matches.length) memory.pending=false;
-  if(!sites && (named || stockQuestion || selection || memory.site)) return 'Dolap stoklarını doğrulayamadım. Biraz sonra tekrar dene.';
+  const nearest=!matches.length && asksNearest(question);
+  if(nearest || matches.length) memory.pending=false;
+  if(!sites && (nearest || named || stockQuestion || selection || memory.site)) return 'Dolap stoklarını doğrulayamadım. Biraz sonra tekrar dene.';
   if(memory.pending && !/genel menu|tum konumlar/.test(q)) return 'Hangi dolaba bakayım? Aşağıdaki noktalardan birini seçebilirsin.';
   if(/genel menu|tum konumlar/.test(q)) {
     memory.site=undefined; memory.category=undefined; memory.budget=undefined; memory.pending=false;
     return 'Genel menü için ana sayfada konum seçimini kaldırabilirsin.';
   }
-  const id=matches[0]?.id || memory.site || selection;
+  const closest=sites?.filter(s=>s.active && Number.isFinite(s.distanceVal))
+    .sort((a,b)=>a.distanceVal!-b.distanceVal!)[0];
+  if(nearest && !closest) {
+    memory.site=undefined;
+    memory.pending=true;
+    return 'En yakın açık dolabı belirleyemedim. Konum iznini kontrol et veya bir dolap adı yaz.';
+  }
+  const id=matches[0]?.id || (nearest ? closest?.id : memory.site || selection || closest?.id);
   const site=sites?.find(s=>s.id===id);
   const follow=/^(peki|ya |en ucuz|en uygun|en hesapli|proteini|en yuksek|en dusuk|kac tane|hangisi)/.test(q);
   const cat=key ? categories[key] : follow ? memory.category : undefined;
@@ -172,7 +184,9 @@ export function venueReply(question:string,sites:Site[]|null,memory:Memory,goal?
     return answer(question+(cat && !key ? ' '+cat : ''));
   }
   memory.site=site.id;
-  const title=site.name+'\n';
+  const title=(nearest?'En yakın açık otomat · ':'')+site.name+(site.distance?' · '+site.distance+' (kuş uçuşu)':'')+'\n';
+  if(nearest && !key && !stockQuestion && !goal && !/menu|urun|fiyat|oner|tl|lira/.test(q))
+    return title+(site.address || 'Yol tarifi için BeeBul’u açabilirsin.')+'\nBu dolaptaki ürünleri görmek için “Ne var?” yaz.';
   if(!site.active) return title+'Bu dolap şu an satışa kapalı.';
   if(!catalogue?.length) return title+'Menüyü doğrulayamadım. Ana sayfayı yenileyip tekrar dene.';
   const inStock=catalogue.filter(p=>site.stock[p.id]>0);
@@ -181,17 +195,17 @@ export function venueReply(question:string,sites:Site[]|null,memory:Memory,goal?
   const specifics=words.filter(w=>w.length>2 && !categories[w] && !['var','kac','tane','stok','hangi','icin','bir','olan','kalan','daha','urun'].includes(w)
     && catalogue!.some(p=>normalize(p.name).split(' ').includes(w)));
   if(specifics.length && (stockQuestion || named)) items=items.filter(p=>specifics.every(w=>normalize(p.name).split(' ').includes(w)));
-  if(!cat && !specifics.length && /var mi/.test(q) && !/stok|urun|yemek|menu/.test(q))
+  if(!nearest && !cat && !specifics.length && /var mi/.test(q) && !/stok|urun|yemek|menu/.test(q))
     return title+'Hangi ürünü aradığını eşleştiremedim. Ürün adını veya kategorisini yazabilirsin.';
   if(!items.length) {
     const choices=[...new Set(inStock.map(p=>categories[mealType(p)] || p.cat).filter(Boolean))];
     return title+(cat || 'Aradığın ürün')+' stokta görünmüyor. Mevcut kategoriler: '+choices.join(', ')+'.';
   }
   if(goal) return title+ranked(request,items,goal,cat);
-  const prompt=request.replace(/stok\w*/gi,'')+(cat && !key ? ' '+cat : '');
+  const prompt=request.replace(/en yakın|en yakin|yakınım\S*|otomat\S*|dolap\S*/gi,'').replace(/stok\w*/gi,'')+(cat && !key ? ' '+cat : '');
   if(/ucuz|uygun|hesapli|protein|kalori|kcal|\d+\s*(tl|lira)|oner|icerik|icinde|fiyat/.test(q))
     return title+answer(prompt,items);
-  if(!named && !cat && !stockQuestion && !follow && !/menu|dolap/.test(q)) return title+answer(question,inStock);
+  if(!nearest && !named && !cat && !stockQuestion && !follow && !/menu|dolap/.test(q)) return title+answer(question,inStock);
   return title+items.slice(0,6).map(p=>label(p)+' · '+site.stock[p.id]+' adet').join('\n')+
     (items.length>6 ? '\nDiğer ürünler için bir kategori yaz.' : '');
 }

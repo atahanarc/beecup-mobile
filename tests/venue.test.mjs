@@ -69,3 +69,17 @@ test('grouping ignores pan jitter and reacts to zoom',()=>{
   assert.equal(zoomChanged(span,{...span,longitude:0.05}),true);
   assert.equal(zoomChanged(span,{...span,latitude:0.2}),true);
 });
+import {withDistances} from '../services/locations.ts';
+test('nearest uses valid open venues, named requests win, following question stays there',()=>{
+  const rows=withDistances(shops.map((s,i)=>({...s,lat:[41.01,41.1,41][i],lng:29})),{latitude:41,longitude:29});
+  setAssistantMenu(products,products,'2');
+  const memory={};
+  assert.match(venueReply('En yakın otomat nerede?',rows,memory),/Gloria.*1,1 km/);
+  assert.match(venueReply('Ne var?',rows,memory),/Hindi Wrap/);
+  assert.match(venueReply('GSÜ’de wrap var mı?',rows,memory),/Galatasaray.*\nWrap stokta/);
+  assert.match(venueReply('Yakınımda ne var?',rows,memory),/Hindi Wrap/);
+  assert.match(venueReply('Bana en yakın otomat',shops,memory),/belirleyemedim/);
+  assert.match(venueReply('GSÜ',shops,memory),/Köfte/);
+  setAssistantMenu(products,products);
+  assert.match(venueReply('Ne var?',rows,{}),/Gloria/);
+});

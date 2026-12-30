@@ -51,3 +51,13 @@ export function zoomChanged(old:Point,next:Point) {
   return next.latitude>0 && next.longitude>0 &&
     (Math.abs(next.latitude/old.latitude-1)>0.06 || Math.abs(next.longitude/old.longitude-1)>0.06);
 }
+
+// Join only distance labels back onto the assistant's public stock records.
+export function withDistances<T extends {id:string}>(rows:T[],user:Point|null) {
+  if(!user) return rows;
+  const distances=new Map(sortLocations(rows.map(row=>({...row,id:row.id})),user).map(v=>[v.id,v]));
+  return rows.map(row=>{
+    const v=distances.get(row.id)!;
+    return {...row,distance:v.distance,distanceVal:v.distanceVal};
+  });
+}
