@@ -83,7 +83,7 @@ const PasswordRule = ({ label, passed }: { label: string, passed: boolean }) => 
 // --- Main Screen ---
 
 // ... imports
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 
 // ...
 
@@ -370,6 +370,12 @@ export default function ProfileScreen() {
       <View style={styles.sectionContainer}>
         <Text style={styles.sectionTitle}>Hesabım</Text>
 
+        <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/orders')}>
+          <View style={styles.menuIconBox}><FileText size={20} color="#333" /></View>
+          <Text style={styles.menuItemText}>Siparişlerim</Text>
+          <ChevronRight size={20} color="#ccc" />
+        </TouchableOpacity>
+        <View style={styles.separator} />
         <TouchableOpacity style={styles.menuItem} onPress={openEditProfile}>
           <View style={styles.menuIconBox}><Settings size={20} color="#333" /></View>
           <Text style={styles.menuItemText}>Hesap Ayarları</Text>
