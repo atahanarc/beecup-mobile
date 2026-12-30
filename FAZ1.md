@@ -31,3 +31,13 @@ Tanılama son 30 hata kodunu yalnızca bellekte tutar. Uzak izleme kurulmamışt
 - Ürün başka bir otomatta tükenmişse o noktaya geçince uyarıyı kontrol et. İlk noktaya dönünce adet korunmalı.
 - Test ortamında fiyatı değiştir. Ürün detayı ve sepet güncellenmeli. Firestore çevrimdışı önbelleğe geçtiğinde ekleme engellenmeli. Bağlantı gelince tekrar kontrol et.
 - Sepet yalnızca bellekte tutulur. Ödeme öncesinde sunucuda fiyat ve stok doğrulaması ile rezervasyon gerekir. Mobil kontrol stok ayırmaz.
+
+## Otomat etiketi
+
+Her otomat için ayrı bir Firestore locations belgesi gerekir. Paneldeki görünen ad yerine bu belgenin kimliğini kullanın. Birden fazla makineyi tek konum kaydıyla ayırt edemezsiniz.
+
+- Node 24 ve npm ci ile kilitli Expo araçları kurulduktan sonra proje kökünde `node scripts/machine-label.mjs BELGE_KIMLIGI` çalıştırın. BELGE_KIMLIGI yerine gerçek belge kimliğini yazın. Araç mevcut dosyanın üzerine yazmadan yerel bir SVG üretir. Kilitli Expo bağımlılığı toqr kullanılır.
+- BeeCup mobil okuyucusunun biçimi `BEECUP:1:BELGE_KIMLIGI`. Kimlik 1–128 ASCII harf, rakam, alt çizgi veya tire içerir. Üretici ve ödeme sağlayıcısının kendi QR kodları kabul edilmez.
+- SVG’yi beyaz kenarını koruyarak yazdırın. Dağıtımdan önce uygulamada okutun ve ad, adres ile stokların fiziksel makineyle eşleştiğini kontrol edin. Aynı isimli makinelerde panelde ayırt edici bir ad kullanın.
+- Sepette ürünlerle tarayın. Stok yetmiyorsa seçim öncesi uyarıyı kontrol edin. Tekrar tarama eski seçimi korumalı. Onay sonrası menü ve sepet yeni kaydı izlemeli. Başka bir QR kod, bakım, internet kesintisi ve kamera izni reddini de deneyin.
+- Etiket kopyalanabilir. Yakınlık, işlem yetkisi veya ödeme kanıtı sayılmaz. Sunucuda işlem doğrulaması ve donanım entegrasyonu olmadan teslim komutu gönderilmez.

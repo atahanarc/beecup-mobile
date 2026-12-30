@@ -1,6 +1,6 @@
 import { ProductPhoto } from '../../components/ProductPhoto';
 import { useRouter } from 'expo-router';
-import { Trash2, Minus, Plus } from 'lucide-react-native';
+import { Trash2, Minus, Plus, QrCode } from 'lucide-react-native';
 import React from 'react';
 import { FlatList, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -67,6 +67,10 @@ export default function CartScreen() {
           <Text style={styles.totalPrice}>{market.issue ? '—' : money(totalAmount)}</Text>
         </View>
         {blocked && <Text style={{color:'#9A4020',textAlign:'center',marginBottom:8}}>Uyarı olan ürünler toplama dahil edilmedi.</Text>}
+        <TouchableOpacity style={[styles.checkoutBtn,{marginBottom:12}]} onPress={()=>router.navigate('/(tabs)/qr')}>
+          <QrCode size={21} color="#fff"/>
+          <Text style={styles.btnText}>Otomat QR kodunu tara</Text>
+        </TouchableOpacity>
         <Text style={{color:'#535D50',textAlign:'center'}}>Ödeme henüz kullanılamıyor.</Text>
       </View>
     </SafeAreaView>
