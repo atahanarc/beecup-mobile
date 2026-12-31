@@ -1,3 +1,5 @@
+import {AndroidImportance} from "expo-notifications";
+import Inbox from '../components/Inbox';
 import Storage from '@react-native-async-storage/async-storage';
 import {onAuthStateChanged} from 'firebase/auth';
 import {auth} from '../firebase';
@@ -21,9 +23,9 @@ async function ask(channelId:string) {
   if (Platform.OS === 'android') {
     const channel = await Notifications.setNotificationChannelAsync(channelId, {
       name: channelId === lunchId ? 'Öğle molası' : channelId==='bee-rewards'?'BeeCup ödülleri':'Menü haberleri',
-      importance: Notifications.AndroidImportance.DEFAULT,
+      importance: AndroidImportance.DEFAULT,
     });
-    if (channel?.importance === Notifications.AndroidImportance.NONE) return false;
+    if (channel?.importance === AndroidImportance.NONE) return false;
   }
   const current = await Notifications.getPermissionsAsync();
   if (current.granted) return true;
@@ -32,12 +34,14 @@ async function ask(channelId:string) {
 
 export default function NotificationSettings() {
   const router = useRouter();
+  const [notice,setNotice] = useState("");
+  const changing = React.useRef(false);
   const [uid,user]=useState('');
   const [choices,choose]=useState<Record<string,boolean>>({});
   useEffect(()=>auth && onAuthStateChanged(auth,account=>{
     const id=account?.emailVerified?account.uid:'';
     user(id);choose({});
-    if(id)for(const kind of ['birthday','offers']){
+    if(id)for(const kind of ['birthday','offers','stock']){
       Storage.getItem(alertKey(id,kind)).then(v=>{
         if(auth?.currentUser?.uid===id)choose(old=>({...old,[kind]:v==='1'}));
       }).catch(()=>setNotice('Bildirim tercihleri okunamadı.'));
@@ -48,7 +52,6 @@ export default function NotificationSettings() {
   const [remote,setRemote] = useState(!!news?.enabled());
   const [busy,setBusy] = useState(true);
   const [blocked,setBlocked] = useState(false);
-  const [notice,setNotice] = useState('');
   useEffect(()=>{
     let active = true;
     const refresh = async () => {
@@ -72,8 +75,7 @@ export default function NotificationSettings() {
     });
     return () => { active = false; sub.remove(); };
   },[]);
-  const changing = React.useRef(false);
-  async function change(kind:'lunch'|'news'|'offers'|'birthday', enabled:boolean, when = time) {
+  async function change(kind:'lunch'|'news'|'offers'|'birthday'|'stock', enabled:boolean, when = time) {
     if (busy || changing.current) return;
     changing.current = true;
     setBusy(true); setNotice('');
@@ -84,7 +86,7 @@ export default function NotificationSettings() {
         }
         setBlocked(false);
       }
-      if(kind==='offers'||kind==='birthday'){
+      if(kind==='offers'||kind==='birthday'||kind==='stock'){
         if(!uid || auth?.currentUser?.uid!==uid)return;
         await Storage.setItem(alertKey(uid,kind),enabled?'1':'0');
         if(auth?.currentUser?.uid===uid)choose(old=>({...old,[kind]:enabled}));
@@ -114,6 +116,7 @@ export default function NotificationSettings() {
       <Text style={s.heading}>Bildirimler</Text>
     </View>
     <ScrollView contentContainerStyle={s.stack}>
+      {!!uid && <Inbox key={uid} uid={uid}/>}
       <View style={s.card}>
         <View style={s.row}>
           <Clock3 color="#4F772D" size={24}/>
@@ -130,14 +133,14 @@ export default function NotificationSettings() {
           </Pressable>)}</View>
       </View>
       {uid && <View style={s.card}>
-        {(['offers','birthday'] as const).map(kind=>{
-          const label=kind==='offers'?'Yıldız kampanyaları':'Doğum günü hediyesi';
+        {(['offers','birthday','stock'] as const).map(kind=>{
+          const label=kind==='stock'?'Favorim stokta':kind==='offers'?'Yıldız kampanyaları':'Doğum günü hediyesi';
           return <View key={kind} style={s.row}><Text style={s.name}>{label}</Text>
             <Switch accessibilityLabel={label} disabled={busy || choices[kind]===undefined}
               value={!!choices[kind]} onValueChange={v=>change(kind,v)} trackColor={track}/>
           </View>;
         })}
-        <Text style={s.body}>Bu cihazda ana sayfayı açtığında yeni fırsatları kontrol ederiz. Uygulama kapalıyken bildirim gönderilmez.</Text>
+        <Text style={s.body}>Uygulama açıkken fırsatları ve seçtiğin otomatın stoklarını kontrol ederiz. Uygulama kapalıyken bildirim gönderilmez.</Text>
       </View>}
       {news && <View style={s.card}>
         <View style={s.row}>
@@ -146,7 +149,7 @@ export default function NotificationSettings() {
           <Switch accessibilityLabel="Menü haberlerini al" disabled={busy} value={remote}
             onValueChange={v=>change('news',v)} trackColor={track}/>
         </View>
-        <Text style={s.body}>Yeni ürün duyurularını bu cihazda Google Firebase üzerinden al. İstediğin zaman kapatabilirsin.</Text>
+        <Text style={s.body}>Yeni ürün duyurularını bu cihazda al. İstediğin zaman kapatabilirsin.</Text>
       </View>}
       {blocked && <Pressable accessibilityRole="button" onPress={()=>Linking.openSettings()} style={s.card}>
         <Text style={s.body}>Bildirim izni kapalı. Telefon ayarlarını aç</Text>

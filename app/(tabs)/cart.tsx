@@ -74,6 +74,7 @@ export default function CartScreen() {
             <Text style={s.total}>{market.issue ? '—' : money(totalAmount)}</Text>
           </View>
           {blocked && <Text style={s.light}>Uyarı olan ürünler toplama dahil edilmedi. Sepetini kontrol et.</Text>}
+          {!blocked && <Text style={s.note}>Ücretli siparişin teslim edildiğinde +1 yıldız</Text>}
           {ready && <TouchableOpacity accessibilityRole="button" style={s.button} onPress={()=>router.push('/review')}>
             <Text style={s.action}>Siparişi incele</Text><ChevronRight size={19} color="#153F30"/>
           </TouchableOpacity>}
@@ -99,7 +100,7 @@ const s=StyleSheet.create({
   empty:{alignItems:'center',gap:18,paddingVertical:48},
   bag:{width:76,height:76,borderRadius:26,backgroundColor:'#E7F0E7',alignItems:'center',justifyContent:'center'},
   subtitle:{fontSize:21,fontWeight:'800',color:'#153F30',textAlign:'center'},
-  card:{backgroundColor:'#fff',borderRadius:21,padding:14,marginBottom:12,gap:12},
+  card:{backgroundColor:'#fff',borderRadius:21,padding:12,marginBottom:10,gap:7},
   image:{width:64,height:72,borderRadius:12},
   name:{color:'#153F30',fontWeight:'700',fontSize:16},
   muted:{color:'#52685B',fontSize:14},
@@ -108,7 +109,7 @@ const s=StyleSheet.create({
   counter:{flexDirection:'row',alignItems:'center',gap:6,backgroundColor:'#EEF4ED',borderRadius:22},
   step:{width:44,height:44,alignItems:'center',justifyContent:'center'},
   price:{fontSize:18,fontWeight:'800',color:'#153F30'},
-  footer:{borderRadius:22,padding:18,backgroundColor:'#153F30',gap:10,marginTop:4},
+  footer:{borderRadius:22,padding:15,backgroundColor:'#153F30',gap:10,marginTop:4},
   light:{color:'#F1F8EF',fontSize:15,flexShrink:1},
   total:{color:'#fff',fontSize:24,fontWeight:'800'},
   button:{backgroundColor:'#FFDB80',paddingHorizontal:20,paddingVertical:14,borderRadius:16,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6},

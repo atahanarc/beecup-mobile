@@ -28,7 +28,7 @@
     },
     "plugins": [
       "expo-router",
-      ["expo-camera", {"cameraPermission":"BeeCup otomatını seçmek için üzerindeki QR kodu kamerayla tararız.","recordAudioAndroid":false,"microphonePermission":false}],
+      ["expo-camera", {"cameraPermission":"Kamerayı otomatın QR kodunu taramak ve istersen profil fotoğrafını çekmek için kullanırız.","recordAudioAndroid":false,"microphonePermission":false}],
       "expo-notifications",
       "expo-web-browser",
       "expo-localization",

@@ -33,7 +33,7 @@ export default function TabLayout() {
       <Tabs.Screen name="qr" options={{
         title: 'QR okut',
         tabBarAccessibilityLabel: 'Otomatın QR kodunu okut',
-        tabBarShowLabel: false,
+        tabBarShowLabel: false, tabBarLabel:()=>null, tabBarIconStyle:{height:52,width:52},
         tabBarIcon: ({ focused }) => (
           <View style={[styles.scan, focused && styles.scanning]}>
             <QrCode size={27} color={focused ? '#153F30' : '#FFDF8B'} />

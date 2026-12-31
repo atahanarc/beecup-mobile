@@ -1,4 +1,17 @@
+import {useCart} from '../../context/CartContext';
+import {FoodPreferences} from '../../components/FoodPreferences';
+import {Avatar} from '../../components/Avatar';
+import Storage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
+import Perks from '../../components/Perks';
+import {Linking,
+  ActivityIndicator, Alert,
+  KeyboardAvoidingView,
+  Modal, Platform,
+  ScrollView,
+  StyleSheet,
+  Text, TextInput, TouchableOpacity, View
+} from 'react-native';
 import Promo from '../../components/Promo';
 import Invitations from '../../components/Invitations';
 import {accountError,emailTaken,mobileNumber,phoneHelp,requestClosure,confirmation} from '../../services/account';
@@ -7,7 +20,7 @@ import {verification} from '../../services/useVerification';
 import Rewards from '../../components/Rewards';
 import {recordFailure} from '../../services/diagnostics';
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
-import { doc, onSnapshot, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { doc, runTransaction, onSnapshot, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import {
   Bell, AlertCircle,
   Calendar,
@@ -22,14 +35,6 @@ import {
   User, X
 } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import {
-  ActivityIndicator, Alert,
-  KeyboardAvoidingView,
-  Modal, Platform,
-  ScrollView,
-  StyleSheet,
-  Text, TextInput, TouchableOpacity, View
-} from 'react-native';
 import { LocaleConfig, Calendar as RNCalendar } from 'react-native-calendars';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../../firebase';
@@ -89,9 +94,13 @@ const PasswordRule = ({ label, passed }: { label: string, passed: boolean }) => 
 // --- Main Screen ---
 
 export default function ProfileScreen() {
+  const {market}=useCart();
   const params = useLocalSearchParams(); // Params access
   const [user, setUser] = useState<any>(null);
   const [cached,setCached]=useState(false);
+  const [state,mark]=useState('loading');
+  const [retry,reload]=useState(0);
+  const [birthday,showBirthday]=useState(false);
   const [userData, setUserData] = useState<any>(null); // Firestore Data
   const [loading, setLoading] = useState(Boolean(auth && db));
 
@@ -133,7 +142,7 @@ export default function ProfileScreen() {
     const store = db;
     let stopProfile: () => void = () => {};
     const stopAuth = onAuthStateChanged(auth, current => {
-      stopProfile();
+      stopProfile();mark("loading");showBirthday(false);
       setUserData(null);
       setActiveModal(null);
       setEditFullName('');
@@ -145,15 +154,34 @@ export default function ProfileScreen() {
       stopProfile = onSnapshot(doc(store,'users',current.uid), {includeMetadataChanges:true}, snapshot => {
         if (auth?.currentUser?.uid !== current.uid) return;
         setCached(snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites);
+        mark(snapshot.exists()?'ready':snapshot.metadata.fromCache?'waiting':'missing');
         setUserData(snapshot.data() ?? null);
       }, error => {
         if (auth?.currentUser?.uid !== current.uid) return;
-        recordFailure('profile',error);
+        mark('error');recordFailure('profile',error);
         setUserData(null);
       });
     });
     return () => { stopAuth(); stopProfile(); };
-  }, []);
+  }, [retry]);
+
+  async function completeProfile(){
+    const current=auth?.currentUser;
+    if(!db || !current?.email || !current.emailVerified || current.uid!==user?.uid || state!=='missing')return;
+    const ref=doc(db,'users',current.uid);
+    const welcome=doc(ref,'starHistory','welcome');
+    mark('loading');
+    try{
+      await runTransaction(db,async tx=>{
+        if((await tx.get(ref)).exists())return;
+        if((await tx.get(welcome)).exists() || auth?.currentUser?.uid!==current.uid)throw Error('existing');
+        tx.set(ref,{email:current.email,fullName:current.displayName?.trim()||'BeeCup Üyesi',
+          phone:mobileNumber(current.phoneNumber||'')||'',allowSms:false,allowEmail:false,points:5,balance:0,createdAt:new Date().toISOString()});
+        tx.set(welcome,{kind:'welcome',delta:5,createdAt:serverTimestamp()});
+      });
+      reload(n=>n+1);
+    }catch{mark('error');Alert.alert('Hesap tamamlanamadı','Tekrar dene veya destek ekibine ulaş.');}
+  }
 
   const resetPassword = async () => {
     if (!auth || !email.trim()) return setErrorMsg('Önce e-posta adresini gir.');
@@ -197,8 +225,9 @@ export default function ProfileScreen() {
   };
 
   const openEditProfile = () => {
-    setEditFullName(user?.displayName || '');
-    setEditPhone(userData?.phone || '');
+    if(!userData)return Alert.alert('Hesap bilgileri bekleniyor','Bağlantını kontrol edip tekrar dene.');
+    setEditFullName(userData.fullName || user?.displayName || '');
+    setEditPhone(userData?.phone ?? user.phoneNumber ?? '');
     setActiveModal('settings');
   };
 
@@ -281,6 +310,7 @@ export default function ProfileScreen() {
         try{
           const error=await requestClosure(origin+'/api/account',()=>account.getIdToken(true),()=>auth?.currentUser===account);
           if(error) return Alert.alert('Hesap silme',error);
+          await Storage.removeItem('bee.avatar.'+account.uid).catch(()=>{});
           if(auth?.currentUser===account) await handleLogout();
           Alert.alert('Hesabın silindi.');
         }finally{setClosing(false);}
@@ -391,18 +421,21 @@ export default function ProfileScreen() {
     <ScrollView key={user.uid} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.dashboardScroll} showsVerticalScrollIndicator={false}>
       {/* Profile Header */}
       <View style={styles.profileHeader}>
-        <View style={styles.avatarContainer}>
-          <Text style={styles.avatarText}>{user?.displayName?.trim().charAt(0).toLocaleUpperCase('tr-TR') || 'B'}</Text>
-        </View>
+        <Avatar key={user.uid} uid={user.uid} name={userData?.fullName || user.displayName || "BeeCup"}/>
         <View style={{ flex: 1, justifyContent: 'center' }}>
-          <Text style={styles.profileName}>{user?.displayName || 'BeeCup Üyesi'}</Text>
+          <Text style={styles.profileName}>{userData?.fullName || user?.displayName || 'BeeCup Üyesi'}</Text>
           <Text style={styles.profileEmail}>{user?.email}</Text>
 
         </View>
       </View>
 
       {auth?.currentUser && auth.currentUser.uid===user.uid && <EmailStatus key={'email-'+user.uid} account={auth.currentUser}/>}
-      <Rewards key={'rewards-'+user.uid} uid={user.uid} points={userData?.points} balance={userData?.balance} cached={cached && !!userData}/>
+      {!userData ? <View style={styles.sectionContainer}>
+        <Text style={styles.sectionTitle}>BeeCup Cüzdan</Text>
+        <Text style={{margin:14}}>{state==='missing'?'Hesap kaydın eksik. E-postanı doğruladıktan sonra cüzdanını oluşturabilirsin.':state==='loading'?'Cüzdanın yükleniyor…':state==='waiting'?'Bağlantı bekleniyor.':'Cüzdanına şu an ulaşamıyoruz.'}</Text>
+        {state!=='loading' && <TouchableOpacity style={styles.menuItem} onPress={state==='missing'&&auth?.currentUser?.emailVerified?completeProfile:()=>reload(n=>n+1)}>
+          <Text style={styles.menuItemText}>{state==='missing'&&auth?.currentUser?.emailVerified?'Kaydımı tamamla':'Yeniden dene'}</Text></TouchableOpacity>}
+      </View>:<Rewards key={'rewards-'+user.uid} uid={user.uid} points={userData?.points} balance={userData?.balance} cached={cached && !!userData}/>}
 
 
       {/* Menu Section: Hesabım */}
@@ -430,6 +463,18 @@ export default function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
+      <View style={styles.sectionContainer}>
+        <TouchableOpacity style={styles.menuItem} onPress={()=>router.push({pathname:'/(tabs)',params:{favorites:String(Date.now()),selectedLocationId:market.locationId,selectedLocationName:market.location}})}><Text style={styles.menuItemText}>Favorilerim</Text></TouchableOpacity>
+        <FoodPreferences key={user.uid} uid={user.uid}/>
+        <TouchableOpacity style={styles.menuItem} onPress={()=>showBirthday(!birthday)}><Text style={styles.menuItemText}>Doğum günü  {birthday?'−':'+'}</Text></TouchableOpacity>
+        {birthday && <Perks key={user.uid} uid={user.uid}/>}
+        <TouchableOpacity style={styles.menuItem} onPress={async()=>{
+          if(!auth||!user.email)return;
+          try{await sendPasswordResetEmail(auth,user.email);Alert.alert('Şifre yenileme bağlantısı e-postana gönderildi.');}
+          catch{Alert.alert('Bağlantı gönderilemedi. Lütfen daha sonra dene.');}
+        }}><Text style={styles.menuItemText}>Şifremi yenile</Text></TouchableOpacity>
+        <TouchableOpacity style={styles.menuItem} onPress={()=>Alert.alert('Yardım','Ürün stoklarını nasıl görürüm?\nBeeBul’dan otomat seç. Menü o otomattaki ürünlerle güncellenir.\n\nİkram nasıl kazanılır?\n15 yıldız bir ürün hakkı verir. Ödeme ve ikram teslimi henüz açılmadı.',[{text:'Kapat'},{text:'Destek',onPress:()=>Linking.openURL('mailto:info@beecupco.com').catch(()=>Alert.alert('info@beecupco.com'))}])}><Text style={styles.menuItemText}>Sık sorulan sorular ve destek</Text></TouchableOpacity>
+      </View>
       <View style={styles.sectionContainer}>
         <Invitations key={"invite-"+user.uid} uid={user.uid}/>
       </View>
@@ -510,25 +555,30 @@ export default function ProfileScreen() {
       {/* -- ADDED MODALS BELOW -- */}
 
       {/* Edit Profile Modal */}
-      <Modal visible={activeModal === 'settings'} animationType="slide" presentationStyle="pageSheet">
+      <Modal onRequestClose={()=>setActiveModal(null)} visible={activeModal === 'settings'} animationType="slide" presentationStyle="pageSheet">
         <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
           <View style={{ padding: 20, borderBottomWidth: 1, borderColor: '#eee', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Text style={styles.modalTitle}>Hesap Ayarları</Text>
             <TouchableOpacity onPress={() => setActiveModal(null)}><Text style={{ color: '#4F772D', fontWeight: 'bold' }}>Vazgeç</Text></TouchableOpacity>
           </View>
-          <View style={{ padding: 20, gap: 15 }}>
+          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,gap:15}}>
+            <View style={{padding:16,borderRadius:16,backgroundColor:'#EDF4EA',gap:5}}>
+              <Text style={{fontSize:13,color:'#416350'}}>Hesap e-postan</Text>
+              <Text style={{fontWeight:'700',color:'#143F2E'}}>{user?.email}</Text>
+              {!!userData?.birthDate && <Text style={{color:'#416350'}}>Doğum tarihin · {String(userData.birthDate)}</Text>}
+            </View>
             <View>
               <Text style={{ marginBottom: 5, color: '#666', fontSize: 13 }}>Ad Soyad</Text>
-              <TextInput style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 12, fontSize: 16 }} value={editFullName} onChangeText={setEditFullName} />
+              <TextInput style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 14, padding: 12, fontSize: 16, color:"#143F2E" }} value={editFullName} onChangeText={setEditFullName} />
             </View>
             <View>
               <Text style={{ marginBottom: 5, color: '#666', fontSize: 13 }}>Telefon</Text>
-              <TextInput style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 8, padding: 12, fontSize: 16 }} value={editPhone} onChangeText={setEditPhone} keyboardType="phone-pad" />
+              <TextInput style={{ borderWidth: 1, borderColor: '#ddd', borderRadius: 14, padding: 12, fontSize: 16, color:'#143F2E' }} placeholder='05XX XXX XX XX' value={editPhone} onChangeText={setEditPhone} keyboardType="phone-pad" />
             </View>
             <TouchableOpacity style={[styles.primeBtn, { marginTop: 20 }]} onPress={handleUpdateProfile} disabled={updateLoading}>
               {updateLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primeBtnText}>Kaydet</Text>}
             </TouchableOpacity>
-          </View>
+          </ScrollView>
         </SafeAreaView>
       </Modal>
 

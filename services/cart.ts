@@ -69,3 +69,15 @@ export function repeatOrder(lines:Line[],market:Market,items:{id:string;quantity
   if(next.length>50 || !review(next,market))return {error:'Önce mevcut sepetini kontrol et.'};
   return {lines:next,total:summarize(next,market).totalAmount};
 }
+
+
+export function addUnits(lines:Line[],market:Market,id:string,units:number,img?:string){
+  if(!Number.isSafeInteger(units)||units<1)return lines;
+  const current=lines.find(line=>line.id===id);
+  const next=(current?.quantity??0)+units;
+  if(!Number.isSafeInteger(next))return lines;
+  const quote=offer(market,id,next);
+  if(quote.issue||!quote.product)return lines;
+  return current?lines.map(l=>l.id===id?{...l,quantity:next}:l):
+    [...lines,{id,name:quote.product.name,img,quantity:units}];
+}

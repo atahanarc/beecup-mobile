@@ -6,10 +6,14 @@ import { useRouter, useFocusEffect, useIsFocused } from 'expo-router';
 import { collection, getDocs } from 'firebase/firestore';
 import { LocateFixed, Navigation, Zap } from 'lucide-react-native';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, ScrollView, Dimensions, FlatList, Image, Linking, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, ScrollView, Dimensions, FlatList, Image, Linking, Platform, StyleSheet, Text, TouchableOpacity, View ,TextInput} from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { db } from '../../firebase';
+import {access,days} from '../../services/access';
+import {useCart} from '../../context/CartContext';
+import {useFavorites} from '../../services/useFavorites';
+import {saleInventory,normalized} from '../../services/catalogue';
+import {auth, db } from '../../firebase';
 
 const { width } = Dimensions.get('window');
 const padding={top:100,right:0,bottom:225,left:0};
@@ -100,10 +104,11 @@ export default function BeeBulScreen() {
     }
   },[]);
   useFocusEffect(React.useCallback(()=>{
+    void refreshData();
     void locate();
     return ()=>{ request.current++; setGroup([]); };
   },[locate]));
-  useEffect(()=>{ void refreshData(); },[]);
+
   useEffect(()=>{
     if(located!==request.current || !focused || !locations.length || (!ready && Platform.OS==='ios')) return;
     const index=Math.max(0,locations.findIndex(l=>l.id===manual.current));
@@ -179,7 +184,7 @@ export default function BeeBulScreen() {
           <View style={styles.cardFooter}>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={[styles.statusDot, { backgroundColor: item.status === 'active' ? '#4CAF50' : '#FFC107' }]} />
-              <Text style={{ fontSize: 12, color: '#555' }}>{item.status === 'active' ? 'Açık' : item.status === 'maintenance' ? 'Bakımda' : 'Kapalı'}</Text>
+              <Text style={{ fontSize: 12, color: '#555' }}>{access(item).label}</Text>
             </View>
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -207,7 +212,25 @@ export default function BeeBulScreen() {
 
   // The Android build has no paid Maps SDK key. Reuse the web map and
   // route directly to Google Maps from each native venue row.
-  if (Platform.OS !== 'ios') return (
+  const [showList,setShowList]=useState(false);
+  const [term,setTerm]=useState('');
+  const [filters,filter]=useState<string[]>([]);
+  const [details,expand]=useState('');
+  const {market}=useCart();
+  const fav=useFavorites(auth?.currentUser?.uid,'venues');
+  const [clock,tick]=useState(Date.now);
+  React.useEffect(()=>{const timer=setInterval(()=>tick(Date.now()),30000);return ()=>clearInterval(timer);},[]);
+  if (Platform.OS !== 'ios'||showList) {
+    const match=locations.map(item=>{
+      const row=rows.find(r=>r.id===item.id)!;
+      const info=access(row,clock);
+      const inventory=saleInventory(row,clock);
+      const available=market.products.filter(p=>inventory[p.id]>0);
+      return {...item,info,row,available};
+    }).filter(({name,address,row,info,available})=>
+      normalized([name,address,row.floor,row.district,...available.map(p=>p.name)].join(' ')).includes(normalized(term.trim())) &&
+      filters.every(f=>f==='Açık'?info.open:f==='24 saat'?row.alwaysOpen===true&&info.open:f==='Favoriler'?fav.ids.includes(row.id):f==='Stok var'?available.length>0:row.restricted===true));
+    return (
     <SafeAreaView edges={['top','left','right']} style={styles.listPage}>
       <View style={styles.listTop}>
         <Text style={styles.headerTitle}>BeeBul</Text>
@@ -215,20 +238,36 @@ export default function BeeBulScreen() {
           <LocateFixed size={22} color="#132A13"/>
         </TouchableOpacity>
       </View>
-      <TouchableOpacity style={styles.mapLink} onPress={()=>openBrowserAsync('https://www.beecupco.com/beebul')
+      <TouchableOpacity style={styles.mapLink} onPress={()=>Platform.OS==="ios"?setShowList(false):openBrowserAsync('https://www.beecupco.com/beebul')
         .catch(()=>Alert.alert('Harita açılamadı.'))}>
         <Navigation color="#ECF39E" size={20}/>
         <Text style={styles.selectBtnText}>Haritayı aç</Text>
       </TouchableOpacity>
-      <FlatList data={locations} keyExtractor={item=>item.id} refreshing={loading} onRefresh={refreshData}
+      <TextInput placeholder="Otomat, semt veya ürün ara" accessibilityLabel="Otomat, semt veya ürün ara" value={term} onChangeText={setTerm}
+        style={{borderRadius:14,padding:14,color:'#12392B',backgroundColor:'#EDF3EA'}}/>
+      <View><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6,paddingVertical:10}}>
+        {['Açık','Stok var','Favoriler','24 saat','Kısıtlı erişim'].map(f=><TouchableOpacity key={f} accessibilityState={{selected:filters.includes(f)}}
+          onPress={()=>filter(old=>old.includes(f)?old.filter(v=>v!==f):[...old,f])}
+          style={{padding:13,borderRadius:18,backgroundColor:filters.includes(f)?'#FFDF8B':'#EDF3EA'}}><Text style={{color:'#12392B'}}>{f}</Text></TouchableOpacity>)}
+      </ScrollView></View>
+      <FlatList data={match} keyExtractor={item=>item.id} refreshing={loading} onRefresh={refreshData}
         ListEmptyComponent={loading ? <ActivityIndicator color="#4F772D"/> :
-          <Text style={styles.cardAddress}>{failed ? 'Konumlar yüklenemedi. Yenilemek için aşağı çek.' : 'Listede kayıtlı konum yok.'}</Text>}
+          <Text style={styles.cardAddress}>{failed ? 'Konumlar yüklenemedi. Yenilemek için aşağı çek.' : 'Eşleşen otomat yok. Aramayı veya filtreleri değiştir.'}</Text>}
         renderItem={({item})=><View style={styles.listCard}>
           <View style={styles.listRow}>
             <Text style={[styles.cardTitle,{flex:1}]}>{item.name}</Text>
             {!!item.distance && <Text style={styles.distText}>{item.distance}</Text>}
           </View>
-          <Text style={styles.cardAddress}>{item.address}</Text>
+          <Text style={styles.cardAddress}>{[item.address,String(item.row.floor||''),item.row.restricted?'Kısıtlı erişim':''].filter(Boolean).join(' · ')}</Text>
+          <Text style={{color:'#164635'}}>{item.info.label}{item.available.length?' · '+item.available.length+' çeşit':''}</Text>
+          <View style={{flexDirection:'row',justifyContent:'space-between'}}>
+            <TouchableOpacity style={{paddingVertical:14}} onPress={()=>expand(details===item.id?'':item.id)}><Text>{details===item.id?'Gizle':'Saatler ve stok'}</Text></TouchableOpacity>
+            <TouchableOpacity style={{paddingVertical:14}} onPress={()=>fav.toggle(item.id)}><Text>{fav.ids.includes(item.id)?'♥ Favoriden çıkar':'♡ Favoriye ekle'}</Text></TouchableOpacity>
+          </View>
+          {details===item.id && <View style={{gap:5,paddingBottom:12}}>
+            {days.map((d,i)=><Text key={d}>{d} · {item.info.schedule[i]||'Belirtilmedi'}</Text>)}
+            <Text style={{fontWeight:'700'}}>{item.available.map(p=>p.name).join(', ')||'Stok bilgisi yok'}</Text>
+          </View>}
           <View style={styles.listRow}>
             <TouchableOpacity style={styles.routeBtn} onPress={()=>openMaps(item.url)}>
               <Navigation size={18} color="#36551F"/><Text style={styles.distText}>Yol tarifi</Text>
@@ -240,6 +279,7 @@ export default function BeeBulScreen() {
         </View>}/>
     </SafeAreaView>
   );
+  }
 
   return (
     <View style={styles.container}>
@@ -268,9 +308,9 @@ export default function BeeBulScreen() {
 
       {/* Top Header */}
       <SafeAreaView style={styles.topHeader} pointerEvents="box-none">
-        <View style={styles.headerGlass}>
-          <Text style={styles.headerTitle}>BeeBul</Text>
-        </View>
+        <TouchableOpacity style={styles.headerGlass} onPress={()=>{setReady(false);setShowList(true)}}>
+          <Text style={styles.headerTitle}>BeeBul · Liste ve ara</Text>
+        </TouchableOpacity>
         <TouchableOpacity
           style={styles.myLocBtn}
           accessibilityLabel="En yakın açık otomatı göster"
@@ -295,7 +335,7 @@ export default function BeeBulScreen() {
                 snapToLocation(index);
               }}>
                 <Text style={styles.cardTitle}>{l.name}</Text>
-                <Text style={styles.cardAddress}>{[l.address,l.distance,l.status==='active'?'Açık':'Satışa kapalı'].filter(Boolean).join(' · ')}</Text>
+                <Text style={styles.cardAddress}>{[l.address,l.distance,access(l).label].filter(Boolean).join(' · ')}</Text>
               </TouchableOpacity>
             ))}</ScrollView>
           </SafeAreaView>

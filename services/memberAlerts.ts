@@ -30,7 +30,7 @@ export async function notifyMember(uid:string,deals:{code:string;end:number}[],a
       const key=alertKey(uid,'lastBirthday');
       const {birthday:b}=await promoRequest(auth,uid,process.env.EXPO_PUBLIC_ACCOUNT_ORIGIN,{action:'perks'});
       if(b?.state==='ready' && b.year && await Storage.getItem(key)!==b.year &&
-        await send('birthday','İyi ki doğdun! Hesabım → Ödüllerim → Rozetlerim bölümünden hediyeni alabilirsin.'))
+        await send('birthday','İyi ki doğdun! Hesabım → Doğum günü bölümünden hediyeni alabilirsin.'))
         await Storage.setItem(key,b.year);
     }
   }finally{checking.delete(uid);}

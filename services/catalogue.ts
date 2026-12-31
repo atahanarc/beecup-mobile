@@ -11,7 +11,12 @@ export function productFromPanel(id:string, row:Row) {
   if (row.active===false || !id || !name || !Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(Math.round(price*100))) return null;
   const kcal = decimal(row.kcal);
   const protein = decimal((row.macros as Row | undefined)?.protein);
+  const nutrients=(row.macros??{}) as Row;
+  const grams=(v:unknown)=>Number.isFinite(decimal(v))?String(decimal(v)):'';
   return {
+    grams:grams(row.grams),carbs:grams(nutrients.carbs),fat:grams(nutrients.fat),
+    allergens:text(row.allergens),categoryPhoto:text(row.categoryPhoto),isNew:row.isNew===true,
+    headline:text(row.headline),cover:text(row.cover),starts:text(row.starts),ends:text(row.ends),announcement:text(row.announcement),
     id, name, price, cat: category === 'Wrapaaa' ? 'Wrap' : category || 'Diğer',
     isPopular: row.isPopular === true,
     kcal: Number.isFinite(kcal) ? String(kcal) : '',
@@ -56,8 +61,24 @@ export function watchSaleInventory(row:Row|undefined,emit:(items:Record<string,n
   return ()=>clearTimeout(timer);
 }
 export function filterMenu(items:Product[], category:string, query:string) {
-  const lower = (s:string)=>s.toLocaleLowerCase('tr-TR');
-  const q = lower(query.trim());
-  return items.filter(p=>q ? [p.name,p.cat,...p.tags].some(v=>lower(v).includes(q))
+  const q = normalized(query.trim());
+  return items.filter(p=>q ? q.split(/\s+/).every(term=>normalized([p.name,p.cat,p.ingredients,...p.tags].join(' ')).includes(term))
     : category==='Tümü' || (category==='Çok Sevilenler' ? p.isPopular : p.cat===category));
+}
+
+export function normalized(s:string){
+  return s.toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/ı/g,'i');
+}
+export function inWindow(p:Product,now=Date.now()){
+  const day=new Date(now+10800000).toISOString().slice(0,10);
+  return (!p.starts || day>=p.starts) && (!p.ends || day<=p.ends);
+}
+export const sorts=['Önerilen','Fiyat ↑','Fiyat ↓','Kalori ↑','Protein ↓'];
+export function sorted(rows:Product[],sort:number){
+  if(!sort)return rows;
+  const value=(p:Product)=>sort===1?p.price:sort===2?-p.price:sort===3?Number(p.kcal||Infinity):-(p.macros?.protein??-Infinity);
+  return [...rows].sort((a,b)=>value(a)-value(b));
+}
+export function returned(previous:string[]|null,stock:string[],favorites:string[]){
+  return previous?favorites.filter(id=>stock.includes(id)&&!previous.includes(id)):[];
 }

@@ -14,3 +14,8 @@ export function pickMeals(items:Product[],label:string){
   const pick=picks.find(p=>p.label===label);
   return pick?items.filter(pick.match):items;
 }
+
+export function preferred(items:Product[],choices:string[]){
+  const selected=picks.filter(p=>choices.includes(p.label));
+  return items.filter(item=>selected.every(p=>p.match(item)));
+}

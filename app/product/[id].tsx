@@ -1,8 +1,11 @@
+import {walletText} from '../../services/rewards';
+import {auth} from '../../firebase';
+import {useFavorites} from '../../services/useFavorites';
+import {Heart, ArrowLeft, CheckCircle, MapPin, Package, ShoppingBag, Utensils } from 'lucide-react-native';
 import { offer } from '../../services/cart';
 import { ProductPhoto } from '../../components/ProductPhoto';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowLeft, CheckCircle, MapPin, Package, ShoppingBag, Utensils } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useCart } from '../../context/CartContext';
@@ -28,13 +31,18 @@ export default function ProductDetail() {
   const canSwitch = !!packaged && !!plated && packaged !== plated;
 
   const stockQty = market.issue ? null : quote.stock;
+  const fav=useFavorites(auth?.currentUser?.uid);
+  const [requested,choose]=useState(1);
+  const max=stockQty===null?Infinity:stockQty-(cart.find(line=>line.id===id)?.quantity??0);
+  const quantity=Math.max(1,Math.min(requested,max));
+  const similar=market.products.filter(p=>p.id!==id && p.cat===product?.cat && (!market.location||!!market.inventory?.[p.id])).slice(0,3);
   const isOutOfStock = !quote.canAdd;
 
   const currentImage = canSwitch && isPlated ? plated : packaged || plated;
 
   const handleOrder = () => {
     if (isOutOfStock || showToast) return;
-    addToCart(id, currentImage);
+    addToCart(id,currentImage,quantity);
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setShowToast(true);
     timer.current = setTimeout(() => {
@@ -52,11 +60,13 @@ export default function ProductDetail() {
           <ArrowLeft size={22} color="#153F30" />
         </TouchableOpacity>
         <Text numberOfLines={1} style={styles.category}>{product?.cat || params.cat || 'Menü'}</Text>
+        {!!product && <TouchableOpacity accessibilityLabel="Favori" accessibilityState={{selected:fav.ids.includes(id)}} style={{padding:11,marginLeft:'auto'}} onPress={()=>fav.toggle(id)}>
+          <Heart color="#164635" fill={fav.ids.includes(id)?'#164635':'transparent'}/></TouchableOpacity>}
       </View>
       <ScrollView style={{flex:1}} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <ProductPhoto uri={currentImage} contentFit="contain" transition={180}
           accessibilityLabel={product?.name || 'Ürün fotoğrafı'}
-          style={{width:'100%', height: Math.min(350, height * 0.32)}} />
+          style={{width:'100%', height: Math.min(310, height * 0.29)}} />
         {canSwitch && (
           <View style={styles.switcher}>
             {[false,true].map(plate => {
@@ -85,8 +95,10 @@ export default function ProductDetail() {
             )}
           </View>
         )}
-        {(!!product?.kcal || !!product?.macros) && (
+        {(product && (!!product.kcal || !!product.macros || !!product.grams || !!product.carbs || !!product.fat)) && (
           <View style={styles.stats}>
+            {[[product.grams,'Porsiyon'],[product.carbs,'Karbonhidrat'],[product.fat,'Yağ']].map(([v,label])=>v?<View key={label} style={styles.stat}>
+              <Text style={styles.caption}>{label}</Text><Text style={styles.value}>{v} g</Text></View>:null)}
             {!!product.kcal && <View style={styles.stat}>
               <Text style={styles.caption}>Enerji</Text>
               <Text style={styles.value}>{product.kcal} kcal</Text>
@@ -102,9 +114,21 @@ export default function ProductDetail() {
           <Text style={styles.subtitle}>İçindekiler</Text>
           <Text style={styles.body}>{product.ingredients}</Text>
         </View>}
+        {!!product && <Text style={styles.body}>{product.allergens?'Alerjenler · '+product.allergens:'Alerjen bilgisi için ambalajı kontrol et.'}</Text>}
+        {!!similar.length && <Text style={styles.subtitle}>Benzer lezzetler</Text>}
+        {similar.map(p=><TouchableOpacity key={p.id} disabled={showToast} onPress={()=>router.push({pathname:'/product/[id]',params:{id:p.id}})}
+          style={{flexDirection:'row',gap:12,alignItems:'center'}}>
+          <ProductPhoto uri={p.imgPackaged} style={{width:54,height:54}} contentFit="contain"/>
+          <Text style={[styles.body,{flex:1}]}>{p.name}</Text><Text style={styles.body}>{walletText(p.price)}</Text>
+        </TouchableOpacity>)}
       </ScrollView>
+      {!isOutOfStock && !showToast && <View style={{flexDirection:'row',justifyContent:'center',gap:18,alignItems:'center'}}>
+        <TouchableOpacity disabled={quantity<=1} accessibilityLabel="Azalt" onPress={()=>choose(quantity-1)} style={styles.back}><Text style={styles.subtitle}>−</Text></TouchableOpacity>
+        <Text style={styles.subtitle}>{quantity} adet</Text>
+        <TouchableOpacity disabled={quantity>=max} accessibilityLabel="Artır" onPress={()=>choose(quantity+1)} style={styles.back}><Text style={styles.subtitle}>+</Text></TouchableOpacity>
+      </View>}
       <View style={styles.footer}>
-        {!!product && !market.issue && <Text style={styles.price}>{product.price.toLocaleString('tr-TR')} ₺</Text>}
+        {!!product && !market.issue && <Text style={styles.price}>{walletText(Math.round(product.price*100)*quantity/100)}</Text>}
         <TouchableOpacity accessibilityRole="button" accessibilityLiveRegion="polite"
           style={[styles.buy, isOutOfStock && !showToast && styles.disabled]}
           disabled={isOutOfStock || showToast} onPress={handleOrder}>
@@ -135,10 +159,10 @@ const styles = StyleSheet.create({
   stock: {fontSize:13,fontWeight:'700',color:'#286040',maxWidth:'45%'},
   low: {color:'#9B402A'},
   stats: {flexDirection:'row',gap:10,flexWrap:'wrap'},
-  stat: {flexGrow:1,flexBasis:120,padding:15,borderRadius:18,backgroundColor:'#EAF3EA',gap:4},
+  stat: {flexGrow:1,flexBasis:96,padding:11,borderRadius:18,backgroundColor:'#EAF3EA',gap:4},
   honey: {backgroundColor:'#FFF2CF'},
   caption: {fontSize:13,color:'#405441'},
-  value: {fontSize:19,fontWeight:'800',color:'#163A2C'},
+  value: {fontSize:17,fontWeight:'800',color:'#163A2C'},
   subtitle: {fontSize:18,fontWeight:'700',color:'#153F30',marginBottom:6},
   body: {fontSize:15,lineHeight:23,color:'#43594D'},
   footer: {flexDirection:'row',alignItems:'center',paddingHorizontal:18,paddingVertical:12,gap:14,borderTopWidth:1,borderTopColor:'#E9EFEA'},

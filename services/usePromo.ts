@@ -27,7 +27,7 @@ export async function promoRequest(auth:Auth|null|undefined,uid:string,origin:st
 }
 export function promoError(e:unknown){
   return e instanceof Error && Object.hasOwn(messages,e.message)?messages[e.message]:
-    'İşlem doğrulanamadı. Kayıtları kontrol edip tekrar dene.';
+    'İşlemin sonucuna ulaşamadık. Tekrar denemeden önce cüzdanını kontrol et.';
 }
 export function usePromo(auth:Auth|null|undefined,uid:string,origin:string|undefined){
   const [busy,setBusy]=useState(false);

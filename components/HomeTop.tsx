@@ -5,11 +5,11 @@ import Svg,{Polygon} from 'react-native-svg';
 import {Bell,ChevronRight,MapPin,X} from 'lucide-react-native';
 import {useRouter} from 'expo-router';
 import {doc,onSnapshot} from 'firebase/firestore';
-import {db} from '../firebase';
+import {auth,db} from '../firebase';
 import {rewardSummary,walletText} from '../services/rewards';
 import {greeting} from '../services/home';
 
-function Comb({filled}:{filled:number}){
+export function Comb({filled}:{filled:number}){
   return <Svg width={92} height={54} viewBox="0 0 92 54">
     {Array.from({length:15},(_,i)=><Polygon key={i} points="8,0 15,4 15,12 8,16 1,12 1,4"
       transform={`translate(${i%5*16+(i>=5 && i<10?8:0)} ${Math.floor(i/5)*14+5})`}
@@ -36,17 +36,19 @@ export default function HomeTop({uid,location,stock,reset}:Props){
   const go=(mode:string)=>router.push({pathname:'/(tabs)/profile',params:{mode}});
   return <View style={{paddingHorizontal:18,paddingTop:4,gap:10}}>
     <View style={s.row}>
-      <Text numberOfLines={1} style={s.title}>{greeting(hour,profile?.fullName)}</Text>
+      <Text numberOfLines={1} style={s.title}>{greeting(hour,profile?.fullName || (uid?auth?.currentUser?.displayName:null))}</Text>
       <TouchableOpacity accessibilityLabel="Bildirim ayarları" accessibilityRole="button" style={s.icon} onPress={()=>router.push('/notifications')}>
         <Bell size={21} color="#173821"/>
       </TouchableOpacity>
     </View>
     <LinearGradient colors={['#103B31','#225744','#34694B']} start={{x:0,y:0}} end={{x:1,y:1}} style={s.card}>
       <View pointerEvents="none" style={s.glow}/>
-      {uid?<TouchableOpacity accessibilityRole="button" accessibilityHint="Hesabımı açar" style={s.row} onPress={()=>router.push('/(tabs)/profile')}>
+      {uid && !reward?<TouchableOpacity style={[s.row,{minHeight:44}]} onPress={()=>router.push('/(tabs)/profile')}>
+        <Text style={[s.caption,{flex:1}]}>BeeCup Cüzdan</Text><Text style={s.light}>Hesabıma git  →</Text>
+      </TouchableOpacity>:uid?<TouchableOpacity accessibilityRole="button" accessibilityHint="Hesabımı açar" style={[s.row,{minHeight:44}]} onPress={()=>router.push('/(tabs)/profile')}>
         <View style={{flex:1,gap:4}}>
           <Text style={s.caption}>BeeCup Cüzdan</Text>
-          <Text style={s.amount}>{walletText(profile?.balance)}</Text>
+           {walletText(profile?.balance)!=='—' && <Text style={s.amount}>{walletText(profile?.balance)}</Text>}
           <Text style={s.light}>{reward?reward.available?reward.available+' ürün hediyen hazır': 'Hediyene '+reward.missing+' yıldız kaldı':'Hesabımı görüntüle'}</Text>
         </View>
         <View style={{alignItems:'center'}}>

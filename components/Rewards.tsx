@@ -1,36 +1,14 @@
 import {LinearGradient} from 'expo-linear-gradient';
-import Perks from './Perks';
-import React, {useEffect, useState} from 'react';
-import {AccessibilityInfo, Animated, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {Balance} from './Balance';
+import {Comb} from './HomeTop';
+import React, {useState} from 'react';
+import {Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {ChevronRight, Star, X} from 'lucide-react-native';
+import {ChevronRight, X} from 'lucide-react-native';
 import {rewardSummary, walletText} from '../services/rewards';
 import {Entries} from './StarHistory';
 
-const tabs = ['Ödüllerim', 'Rozetlerim', 'Hareketler', 'Kurallar'];
-function Jar({fill}: {fill:number}) {
-  const [value] = useState(() => new Animated.Value(0));
-  useEffect(()=>{
-    let active=true;
-    function update(reduced:boolean){
-      if(!active) return;
-      value.stopAnimation();
-      if(reduced) value.setValue(fill);
-      else Animated.timing(value,{toValue:fill,duration:480,useNativeDriver:true}).start();
-    }
-    AccessibilityInfo.isReduceMotionEnabled().then(update,()=>update(true));
-    const listener=AccessibilityInfo.addEventListener('reduceMotionChanged',update);
-    return ()=>{active=false;listener.remove();value.stopAnimation();};
-  },[fill,value]);
-  return <View style={{alignItems:'center'}} accessible={false}>
-    <View style={s.lid}/>
-    <View style={s.jar}>
-      <Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:'#F7BF4E',transform:[{translateY:value.interpolate({inputRange:[0,1],outputRange:[68,0]})}]}]}/>
-      <Star color="#18392B" fill="#FFF6DC" size={26}/>
-    </View>
-  </View>;
-}
-
+const tabs = ['Ödül', 'Bakiye', 'Geçmiş', 'Kurallar'];
 type Props={uid:string;points:unknown;balance:unknown;cached:boolean};
 export default function Rewards({uid,points,balance,cached}:Props){
   const [visible,show]=useState(false);
@@ -40,12 +18,12 @@ export default function Rewards({uid,points,balance,cached}:Props){
     <View style={s.row}>
       <View style={{flexGrow:1,flexBasis:140,gap:5}}>
         <Text style={s.kicker}>BeeCup Cüzdan</Text>
-        <Text style={s.total}>{summary ? summary.points+' yıldız' : '—'}</Text>
-        <Text style={s.light}>{!summary?'Yıldız bilgisi alınamadı':summary.available
+        <Text style={s.total}>{summary ? summary.points+' yıldız' : 'Cüzdan'}</Text>
+        <Text style={s.light}>{!summary?'Yıldızların şu an görünmüyor.':summary.available
           ? summary.available+' ikram hakkın var'
           : 'İkramına '+summary.missing+' yıldız kaldı'}</Text>
       </View>
-      {summary && <Jar fill={summary.available ? 1 : summary.remainder/15}/>}
+      {summary && <Comb filled={summary.remainder || (summary.available?15:0)}/>}
     </View>
     {cached && <Text style={s.kicker}>Son kayıt gösteriliyor. Güncelleme bekleniyor.</Text>}
     <View style={[s.row,{borderTopColor:'#47725A',borderTopWidth:1,paddingTop:14}]}>
@@ -86,7 +64,7 @@ export default function Rewards({uid,points,balance,cached}:Props){
               <Text style={s.copy}>Minimum yükleme 400 TL. Bakiye yükleme ve ikram teslimi henüz kullanıma açılmadı.</Text>
             </View>
           </>}
-          {tab===1 && <Perks uid={uid}/>}
+          {tab===1 && <Balance uid={uid} balance={balance}/>}
           {tab===2 && <View style={s.sheet}><Text style={s.heading}>Yıldız hareketlerim</Text><Entries uid={uid}/></View>}
           {tab===3 && <View style={s.sheet}>
             <Text style={s.heading}>Nasıl yıldız kazanırım?</Text>
@@ -102,7 +80,7 @@ export default function Rewards({uid,points,balance,cached}:Props){
   </View>;
 }
 const s=StyleSheet.create({
-  card:{borderRadius:24,backgroundColor:'#163D2B',padding:20,gap:16},
+  card:{borderRadius:24,backgroundColor:'#163D2B',padding:16,gap:10},
   row:{flexDirection:'row',alignItems:'center',gap:10,flexWrap:'wrap'},
   balance:{color:'#FFDF8B',fontSize:20,fontWeight:'800',flexShrink:1,fontVariant:['tabular-nums']},
   lid:{width:58,height:12,borderRadius:4,backgroundColor:'#FFDF8B',marginBottom:3},
@@ -114,5 +92,5 @@ const s=StyleSheet.create({
   heading:{fontSize:20,fontWeight:'800',color:'#153825'},
   copy:{color:'#334F39',fontSize:16,lineHeight:24},
   sheet:{backgroundColor:'white',padding:18,borderRadius:20,gap:14},
-  tab:{paddingVertical:14,paddingHorizontal:13,borderRadius:24,backgroundColor:'#E7EDDE'},
+  tab:{paddingVertical:13,paddingHorizontal:10,borderRadius:24,backgroundColor:'#E7EDDE'},
 });
