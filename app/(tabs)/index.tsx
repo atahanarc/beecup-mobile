@@ -10,15 +10,12 @@ import {picks,pickMeals} from '../../services/home';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { onAuthStateChanged } from 'firebase/auth';
 import { collection, doc, onSnapshot, query, orderBy, limit } from 'firebase/firestore';
-import { Apple, Heart, Coffee, Salad, Sandwich, Search, Sparkles, Star, Utensils } from 'lucide-react-native';
+import { ArrowUpRight, SlidersHorizontal, X, Apple, Heart, Coffee, Salad, Sandwich, Search, Sparkles, Star, Utensils } from 'lucide-react-native';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Dimensions, FlatList, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth, db } from '../../firebase';
 import { setAssistantMenu } from '../../services/menuAssistant';
-
-const { width } = Dimensions.get('window');
-const CARD_WIDTH = (width - 48) / 2;
 
 const EMPTY_STOCK:Record<string,number>={};
 const CATEGORIES = [
@@ -34,6 +31,8 @@ const CATEGORIES = [
 ];
 
 const HomeHeader = ({ available, stockLabel, currentUser, currentLocation, router, searchQuery, setSearchQuery, activeCat, setActiveCat, isLocationSelected, resetLocation, onSearchFocus, setSearchBarY }: any) => {
+  const [expanded, setExpanded] = useState(false);
+  const hasPick = picks.some(p=>p.label===activeCat);
   const options=picks.filter(p=>available.some(p.match) || activeCat===p.label);
   return (
     <View>
@@ -41,55 +40,56 @@ const HomeHeader = ({ available, stockLabel, currentUser, currentLocation, route
         <HomeTop key={currentUser?.uid || 'guest'} uid={currentUser?.uid}
           location={isLocationSelected?currentLocation:undefined} stock={stockLabel} reset={resetLocation}/>
         {currentUser?.emailVerified && <Offers key={currentUser.uid} uid={currentUser.uid}/>}
-        <View style={{ paddingHorizontal: 20, marginTop: 10, flexDirection:'row',alignItems:'center',justifyContent:'space-between' }}>
-          <Text style={styles.sectionTitleNoPad}>Bugün ne yesem?</Text>
-          <TouchableOpacity onPress={()=>router.push('/ai-chat')} style={styles.assistant}>
-            <Sparkles size={17} color="#ECF39E"/><Text style={{color:'white',fontWeight:'700'}}>Asistan</Text>
-          </TouchableOpacity>
+      </View>
+      <View style={styles.toolbar}>
+        <View style={styles.searchContainer}>
+          <Search size={19} color="#557064"/>
+          <TextInput onFocus={onSearchFocus} accessibilityLabel="Ürün ara"
+            placeholder={isLocationSelected ? "Bu dolapta ara" : "Menüde ara"}
+            placeholderTextColor="#61766B" style={styles.searchInput}
+            value={searchQuery} onChangeText={setSearchQuery}/>
+          {!!searchQuery && <TouchableOpacity style={styles.control} accessibilityRole="button"
+            accessibilityLabel="Aramayı temizle" onPress={()=>setSearchQuery('')}>
+            <X size={17} color="#204B35"/>
+          </TouchableOpacity>}
         </View>
-        {!!options.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:20,gap:8,paddingVertical:6}}>
-          {options.map(({label})=>{
-            const active=activeCat===label;
-            return <TouchableOpacity key={label} accessibilityRole="button" accessibilityState={{selected:active}}
-              onPress={()=>{setActiveCat(active?'Tümü':label);setSearchQuery('');}}
-              style={{backgroundColor:active?'#193B24':'#FCECC1',borderRadius:14,paddingHorizontal:14,minHeight:44,justifyContent:'center'}}>
-              <Text style={{color:active?'white':'#503C17',fontWeight:'700'}}>{label}</Text>
-            </TouchableOpacity>;
-          })}
-        </ScrollView>}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="BeeCup Asistan" onPress={()=>router.push('/ai-chat')} style={styles.assistant}>
+          <Sparkles size={17} color="#714C12"/><Text style={{color:'#52390E',fontWeight:'700'}}>Asistan</Text>
+        </TouchableOpacity>
+      </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catList}>
           {CATEGORIES.map((cat) => {
             const isActive = activeCat === cat.id;
             return (
-              <TouchableOpacity key={cat.id} style={[styles.catBtn, isActive && styles.catBtnActive]} onPress={() => { setActiveCat(cat.id); setSearchQuery(""); }}>
-                <View style={[styles.iconCircle, isActive && styles.iconCircleActive]}>
-                  <cat.Icon size={20} color={isActive ? "#fff" : "#4F772D"} />
-                </View>
+              <TouchableOpacity key={cat.id} accessibilityRole="button" accessibilityState={{selected:isActive}} style={[styles.catBtn, isActive && styles.catBtnActive]} onPress={() => { setActiveCat(cat.id); setSearchQuery(""); }}>
+
+                  <cat.Icon size={16} color={isActive ? "#fff" : "#39634C"} />
+
                 <Text style={[styles.catLabel, isActive && styles.catLabelActive]}>{cat.label}</Text>
               </TouchableOpacity>
             )
           })}
         </ScrollView>
-      </View>
-
-      <View style={styles.searchContainer}>
-        <Search size={20} color="#999" />
-        <TextInput
-          onFocus={onSearchFocus}
-          placeholder={isLocationSelected ? "Bu dolapta ara..." : "Bowl, Salata veya İçecek ara..."}
-          placeholderTextColor="#999"
-          style={styles.searchInput}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-        />
-      </View>
-
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, marginBottom: 15 }}>
+      <View style={styles.heading}>
         <Text style={styles.sectionTitleNoPad}>
           {searchQuery ? "Arama Sonuçları" : (activeCat === "Çok Sevilenler" ? "Popüler Lezzetler" : activeCat === "Tümü" ? "Tüm Ürünler" : activeCat==="Sana özel" || activeCat==="Favorilerim" || options.some(p=>p.label===activeCat)?activeCat:`${activeCat} Menüsü`)}
         </Text>
-        <TouchableOpacity onPress={() => { setSearchQuery(""); setActiveCat("Tümü"); }}><Text style={{ color: '#4F772D', fontWeight: 'bold', fontSize: 12 }}>Tümü</Text></TouchableOpacity>
+        {!!options.length && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Beslenme filtreleri"
+          accessibilityState={{expanded}} onPress={()=>setExpanded(!expanded)} style={styles.control}>
+          <SlidersHorizontal size={19} color={hasPick?'#946119':'#315D45'}/>
+        </TouchableOpacity>}
       </View>
+        {!!options.length && expanded && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,gap:8,paddingVertical:6}}>
+          {options.map(({label})=>{
+            const active=activeCat===label;
+            return <TouchableOpacity key={label} accessibilityRole="button" accessibilityState={{selected:active}}
+              onPress={()=>{setActiveCat(active?'Tümü':label);setSearchQuery('');}}
+              style={{backgroundColor:active?'#193B24':'#FCECC1',borderRadius:18,paddingHorizontal:12,minHeight:44,justifyContent:'center'}}>
+              <Text style={{color:active?'white':'#503C17',fontWeight:'700'}}>{label}</Text>
+            </TouchableOpacity>;
+          })}
+        </ScrollView>}
+      <View style={{height:6}}/>
     </View>
   );
 }
@@ -242,8 +242,8 @@ export default function HomeScreen() {
           <ProductPhoto
             uri={item.imgPackaged}
             style={styles.image}
-            contentFit="cover"
-            transition={500}
+            contentFit="contain"
+            transition={180}
           />
           <TouchableOpacity accessibilityRole="button" accessibilityLabel={favorites.ids.includes(item.id)?'Favorilerden çıkar':'Favorilere ekle'}
             accessibilityState={{selected:favorites.ids.includes(item.id)}}
@@ -252,18 +252,18 @@ export default function HomeScreen() {
             <Heart size={21} color="#315D30" fill={favorites.ids.includes(item.id)?'#315D30':'transparent'}/>
           </TouchableOpacity>
           {stockQty !== null && (
-            <View style={{ position: 'absolute', top: 10, left: 10, backgroundColor: '#132A13', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
-              <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>{stockQty} Kalan</Text>
+            <View style={{ position: 'absolute', top: 7, left: 7, backgroundColor: '#132A13', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
+              <Text style={{ color: '#fff', fontSize: 10, fontWeight: 'bold' }}>{stockQty} adet</Text>
             </View>
           )}
-          <View style={styles.priceTag}><Text style={styles.priceText}>₺{item.price}</Text></View>
         </View>
         <View style={styles.content}>
-          <Text style={styles.catText}>{item.cat}{item.macros?.protein>0?' · '+item.macros.protein+' g protein':''}</Text>
-          <Text style={styles.title} >{item.name}</Text>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={styles.kcalText}>{item.kcal ? '🔥 '+item.kcal+' kcal' : ''}</Text>
-            <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#F0F5ED', justifyContent: 'center', alignItems: 'center' }}><Text style={{ color: '#4F772D', fontSize: 16, lineHeight: 18 }}>+</Text></View>
+          <Text style={styles.catText}>{item.cat}</Text>
+          <Text style={styles.title}>{item.name}</Text>
+          <Text style={styles.kcalText}>{[item.kcal ? item.kcal+' kcal' : '',item.macros?.protein>0 ? item.macros.protein+' g protein' : ''].filter(Boolean).join(' · ')}</Text>
+          <View style={styles.footer}>
+            <Text style={styles.priceText}>{item.price} ₺</Text>
+            <View style={styles.arrow}><ArrowUpRight color="#fff" size={18}/></View>
           </View>
         </View>
       </TouchableOpacity>
@@ -345,28 +345,27 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F7F9F4', paddingTop: Platform.OS === 'android' ? 35 : 0 },
 
-  searchContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', marginHorizontal: 20, marginTop: 5, marginBottom: 15, paddingHorizontal: 15, height: 50, borderRadius: 15, shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 5, elevation: 3 },
-  searchInput: { flex: 1, marginLeft: 10, fontSize: 14, color: '#333' },
-
-  catList: { paddingHorizontal: 20, marginTop: 10, marginBottom: 16, gap: 10 },
-  catBtn: { alignItems: 'center', marginRight: 5 },
-  catBtnActive: { transform: [{ scale: 1.1 }] },
-  iconCircle: { width: 48, height: 48, borderRadius: 30, backgroundColor: '#fff', justifyContent: 'center', alignItems: 'center', marginBottom: 8, borderWidth: 1, borderColor: '#f0f0f0', shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 3, elevation: 2 },
-  iconCircleActive: { backgroundColor: '#4F772D', borderColor: '#4F772D', shadowColor: "#4F772D", shadowOpacity: 0.3, elevation: 5 },
-  catLabel: { fontSize: 12, color: '#888', fontWeight: '600' },
-  catLabelActive: { color: '#4F772D', fontWeight: 'bold' },
-  sectionTitle: { fontSize: 16, fontWeight: 'bold', color: '#132A13', paddingHorizontal: 20, marginBottom: 10 },
-  sectionTitleNoPad: { fontSize: 18, fontWeight: '900', color: '#132A13' },
-  columnWrapper: { justifyContent: 'space-between', paddingHorizontal: 20 },
-  card: { backgroundColor: '#fff', borderRadius: 20, marginBottom: 20, width: CARD_WIDTH, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 10, elevation: 4 },
-  imageWrapper: { position: 'relative' },
-  image: { width: '100%', height: 150, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
-  priceTag: { position: 'absolute', bottom: 10, right: 10, backgroundColor: 'rgba(255,255,255,0.95)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10 },
-  priceText: { fontSize: 14, fontWeight: '900', color: '#132A13' },
-  content: { padding: 12 },
-  catText: { fontSize: 10, color: '#90A955', fontWeight: 'bold', textTransform: 'uppercase', marginBottom: 2 },
-  title: { minHeight:36,lineHeight:18,fontSize: 14, fontWeight: 'bold', color: '#132A13', marginBottom: 4 },
-  kcalText: { fontSize: 11, color: '#888' },
-  assistant:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:14,minHeight:44,backgroundColor:'#284719',borderRadius:22},
-
+  toolbar: {flexDirection:'row',gap:8,marginHorizontal:18,marginTop:14},
+  searchContainer: {flex:1,flexDirection:'row',alignItems:'center',backgroundColor:'#fff',paddingLeft:13,minHeight:46,borderRadius:16,borderWidth:1,borderColor:'#DEE7DE'},
+  searchInput: {flex:1,marginLeft:8,fontSize:15,color:'#143A2D',minHeight:44},
+  assistant: {flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:13,backgroundColor:'#FFE5A1',borderRadius:16},
+  catList: {paddingHorizontal:18,paddingTop:12,gap:7},
+  catBtn: {flexDirection:'row',alignItems:'center',gap:6,minHeight:44,paddingHorizontal:13,borderRadius:22,borderWidth:1,borderColor:'#DFE8DE',backgroundColor:'white'},
+  catBtnActive: {backgroundColor:'#164635',borderColor:'#164635'},
+  catLabel: {fontSize:13,color:'#315841',fontWeight:'600'},
+  catLabelActive: {color:'white',fontWeight:'700'},
+  heading: {flexDirection:'row',alignItems:'center',marginLeft:18,marginRight:8,marginTop:9,minHeight:44},
+  control: {width:44,height:44,alignItems:'center',justifyContent:'center'},
+  sectionTitleNoPad: {flex:1,fontSize:21,letterSpacing:-0.6,fontWeight:'800',color:'#12392B'},
+  columnWrapper: {paddingHorizontal:18,gap:12},
+  card: {flex:1,maxWidth:'50%',backgroundColor:'#fff',borderRadius:21,marginBottom:16,shadowColor:'#19362B',shadowOffset:{width:0,height:4},shadowOpacity:0.06,shadowRadius:9,elevation:2},
+  imageWrapper: {backgroundColor:'white',borderTopLeftRadius:21,borderTopRightRadius:21,overflow:'hidden'},
+  image: {width:'100%',aspectRatio:1.12,maxHeight:245},
+  content: {flex:1,paddingHorizontal:12,paddingTop:5,paddingBottom:12},
+  catText: {fontSize:10,letterSpacing:1.1,color:'#537551',fontWeight:'800',textTransform:'uppercase',marginBottom:4},
+  title: {lineHeight:20,fontSize:16,letterSpacing:-0.3,fontWeight:'700',color:'#133629',marginBottom:5},
+  kcalText: {fontSize:12,lineHeight:17,color:'#566C60',marginBottom:10},
+  footer: {marginTop:'auto',flexDirection:'row',justifyContent:'space-between',alignItems:'center'},
+  priceText: {flexShrink:1,fontSize:18,fontWeight:'800',color:'#12392B'},
+  arrow: {width:32,height:32,borderRadius:16,backgroundColor:'#194B37',alignItems:'center',justifyContent:'center'},
 });
