@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {productFromPanel, saleInventory, filterMenu} from '../services/catalogue.ts';
+import {productFromPanel, saleInventory, watchSaleInventory, filterMenu} from '../services/catalogue.ts';
 import {recordFailure, recentFailures} from '../services/diagnostics.ts';
 import {resolveImageUrl} from '../services/productImage.ts';
 import config from '../services/firebaseConfig.js';
@@ -42,4 +42,23 @@ test('bound diagnostic history and discard raw messages',()=>{
   assert.equal(events.length,30);
   assert.equal(events.at(-1).code,'permission-denied');
   assert.ok(!JSON.stringify(events).includes('secret'));
+});
+test('hide disabled products and subtract active reservations without negative counts',()=>{
+  assert.equal(productFromPanel('p',{name:'Wrap',price:120,active:false}),null);
+  const row={status:'active',inventory:{a:4,b:1,c:2},reservedStock:[
+    {id:'a',quantity:1,until:0},{id:'a',quantity:2,until:100},
+    {id:'b',quantity:2,until:200},{id:'c',quantity:-1,until:0}]};
+  assert.deepEqual(saleInventory(row,99),{a:1,c:2});
+  assert.deepEqual(saleInventory(row,100),{a:3,c:2});
+  assert.deepEqual(saleInventory(row,200),{a:3,b:1,c:2});
+});
+test('release stock on expiry and stop timers when switching machines',t=>{
+  t.mock.timers.enable({apis:['Date','setTimeout'],now:100});
+  const seen=[];
+  const stop=watchSaleInventory({status:'active',inventory:{a:2},reservedStock:[
+    {id:'a',quantity:1,until:150},{id:'a',quantity:1,until:200}]},v=>seen.push(v));
+  t.mock.timers.tick(50);
+  stop();
+  t.mock.timers.tick(50);
+  assert.deepEqual(seen,[{},{a:1}]);
 });
