@@ -2,7 +2,7 @@ import {suggest} from '../../services/discovery';
 import Offers from '../../components/Offers';
 import {useFavorites} from '../../services/useFavorites';
 import {useCart} from '../../context/CartContext';
-import {filterMenu, productFromPanel, saleInventory, type Product} from '../../services/catalogue';
+import {filterMenu, productFromPanel, watchSaleInventory, type Product} from '../../services/catalogue';
 import {recordFailure} from '../../services/diagnostics';
 import { ProductPhoto } from '../../components/ProductPhoto';
 import HomeTop from '../../components/HomeTop';
@@ -152,7 +152,9 @@ export default function HomeScreen() {
     const id=selectedLocationIdParam;
     setStock(undefined);
     if (!id || !db) return;
-    return onSnapshot(doc(db,'locations',id), {includeMetadataChanges:true}, snapshot => {
+    let cancelExpiry:(()=>void)|undefined;
+    const stop=onSnapshot(doc(db,'locations',id), {includeMetadataChanges:true}, snapshot => {
+      cancelExpiry?.();
       if(snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites) {
         setStock({id,items:{},error:'Güncel stok doğrulanamadı.'});
         return;
@@ -160,11 +162,13 @@ export default function HomeScreen() {
       const data = snapshot.data();
       const error = !data ? 'Bu konum bulunamadı.' : data.status === 'maintenance'
         ? 'Bu otomat bakımda.' : data.status !== 'active' ? 'Bu otomat satışa kapalı.' : undefined;
-      setStock({id,items:saleInventory(data),error});
+      cancelExpiry=watchSaleInventory(data,items=>setStock({id,items,error}));
     }, error => {
+      cancelExpiry?.();
       recordFailure('inventory',error);
       setStock({id,items:{},error:'Stok bilgisi alınamadı.'});
     });
+    return ()=>{cancelExpiry?.();stop();};
   }, [selectedLocationIdParam,retry]);
 
   useEffect(() => {
