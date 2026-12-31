@@ -1,3 +1,4 @@
+import { router, useLocalSearchParams } from 'expo-router';
 import Promo from '../../components/Promo';
 import Invitations from '../../components/Invitations';
 import {accountError,emailTaken,mobileNumber,phoneHelp,requestClosure,confirmation} from '../../services/account';
@@ -8,7 +9,7 @@ import {recordFailure} from '../../services/diagnostics';
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
 import {
-  AlertCircle,
+  Bell, AlertCircle,
   Calendar,
   CheckCircle,
   ChevronRight,
@@ -87,35 +88,15 @@ const PasswordRule = ({ label, passed }: { label: string, passed: boolean }) => 
 
 // --- Main Screen ---
 
-// ... imports
-import { router, useLocalSearchParams } from 'expo-router';
-
-// ...
-
 export default function ProfileScreen() {
   const params = useLocalSearchParams(); // Params access
   const [user, setUser] = useState<any>(null);
   const [cached,setCached]=useState(false);
   const [userData, setUserData] = useState<any>(null); // Firestore Data
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(auth && db));
 
-  // Auth State
-  const [authMode, setAuthMode] = useState<AuthMode>('LOGIN');
-
-  useEffect(() => {
-    setErrorMsg(null);
-    setPassword('');
-    setShowPassword(false);
-  }, [authMode]);
-
-  // Handle params mode
-  useEffect(() => {
-    if (params.mode === 'login') {
-      setAuthMode('LOGIN');
-    } else if (params.mode === 'register') {
-      setAuthMode('REGISTER');
-    }
-  }, [params.mode]);
+  const authMode: AuthMode = params.mode === 'register' ? 'REGISTER' : 'LOGIN';
+  const [previousMode, setPreviousMode] = useState(authMode);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -127,6 +108,13 @@ export default function ProfileScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  if (previousMode !== authMode) {
+    setPreviousMode(authMode);
+    setErrorMsg(null);
+    setPassword('');
+    setShowPassword(false);
+  }
 
   // Agreements
   const [agreeTerms, setAgreeTerms] = useState(false);
@@ -141,20 +129,25 @@ export default function ProfileScreen() {
   const [updateLoading, setUpdateLoading] = useState(false);
 
   useEffect(() => {
-    if (!auth || !db) { setLoading(false); return; }
+    if (!auth || !db) return;
     const store = db;
     let stopProfile: () => void = () => {};
     const stopAuth = onAuthStateChanged(auth, current => {
       stopProfile();
       setUserData(null);
+      setActiveModal(null);
+      setEditFullName('');
+      setEditPhone('');
       setUser(current);
       setLoading(false);
       if (!current) return;
       setPassword('');
       stopProfile = onSnapshot(doc(store,'users',current.uid), {includeMetadataChanges:true}, snapshot => {
+        if (auth?.currentUser?.uid !== current.uid) return;
         setCached(snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites);
         setUserData(snapshot.data() ?? null);
       }, error => {
+        if (auth?.currentUser?.uid !== current.uid) return;
         recordFailure('profile',error);
         setUserData(null);
       });
@@ -264,7 +257,13 @@ export default function ProfileScreen() {
 
   const handleLogout = async () => {
     if (!auth) return;
-    try { await signOut(auth); setActiveModal(null); setPassword(''); }
+    try {
+      await signOut(auth);
+      setActiveModal(null); setPassword('');
+      setEmail(''); setFullName(''); setPhone(''); setBirthDate('');
+      setAgreeTerms(false); setAgreeKvkk(false); setAllowSms(false); setAllowEmail(false);
+      setErrorMsg(null); setShowPassword(false);
+    }
     catch (error) { recordFailure('profile',error); Alert.alert('Çıkış yapılamadı.'); }
   };
 
@@ -304,7 +303,7 @@ export default function ProfileScreen() {
           <View style={{flex:1}}>
             <Text accessibilityRole="alert" style={styles.errorText}>{errorMsg}</Text>
             {authMode === 'REGISTER' && errorMsg === emailTaken && (
-              <TouchableOpacity accessibilityRole="button" onPress={()=>setAuthMode('LOGIN')}
+              <TouchableOpacity accessibilityRole="button" onPress={()=>router.setParams({mode:'login'})}
                 style={{minHeight:44,justifyContent:'center'}}>
                 <Text style={{fontWeight:'700',color:'#174531'}}>Giriş yap</Text>
               </TouchableOpacity>
@@ -339,8 +338,8 @@ export default function ProfileScreen() {
           {/* Date Picker Trigger */}
           <View style={styles.inputContainer}>
             <Calendar size={20} color="#4F772D" />
-            <TouchableOpacity style={{ flex: 1, height: '100%', justifyContent: 'center' }} onPress={() => setCalendarVisible(true)}>
-              <Text style={[styles.input, { textAlignVertical: 'center', paddingTop: 0 }]}>
+            <TouchableOpacity style={{ flex: 1, minHeight: 54, justifyContent: 'center' }} onPress={() => setCalendarVisible(true)}>
+              <Text style={{color:'#43594D',fontSize:16,marginLeft:12,paddingVertical:8}}>
                 {birthDate ? birthDate.split('-').reverse().join('.') : 'Doğum tarihi (isteğe bağlı)'}
               </Text>
             </TouchableOpacity>
@@ -363,15 +362,15 @@ export default function ProfileScreen() {
           <View style={styles.checkboxContainer}>
             <TouchableOpacity onPress={() => setAgreeTerms(!agreeTerms)} style={styles.checkboxRow}>
               <View style={[styles.checkbox, agreeTerms && styles.checked]}>{agreeTerms && <CheckCircle size={14} color="#fff" />}</View>
-              <Text style={styles.checkboxLabel}><Text style={{ fontWeight: 'bold' }}>Kullanım Koşulları</Text>'nı okudum, onaylıyorum.</Text>
+              <Text style={styles.checkboxLabel}><Text style={{ fontWeight: 'bold' }}>Kullanım Koşulları</Text>’nı okudum, onaylıyorum.</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={() => setAgreeKvkk(!agreeKvkk)} style={styles.checkboxRow}>
               <View style={[styles.checkbox, agreeKvkk && styles.checked]}>{agreeKvkk && <CheckCircle size={14} color="#fff" />}</View>
-              <Text style={styles.checkboxLabel}><Text style={{ fontWeight: 'bold' }}>Aydınlatma Metni</Text>'ni okudum, onaylıyorum.</Text>
+              <Text style={styles.checkboxLabel}><Text style={{ fontWeight: 'bold' }}>Aydınlatma Metni</Text>’ni okudum, onaylıyorum.</Text>
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity style={[styles.primeBtn, { backgroundColor: isPasswordValid ? '#132A13' : '#999' }]} onPress={handleRegister} disabled={authLoading || !isPasswordValid}>
+          <TouchableOpacity style={[styles.primeBtn, { backgroundColor: isPasswordValid ? '#153F30' : '#999' }]} onPress={handleRegister} disabled={authLoading || !isPasswordValid}>
             {authLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primeBtnText}>Hemen Katıl</Text>}
           </TouchableOpacity>
         </View>
@@ -379,21 +378,21 @@ export default function ProfileScreen() {
 
       {/* Toggle Mode */}
       <View style={{ flex: 1 }} />
-      <TouchableOpacity style={styles.modeToggleBtn} disabled={authLoading} onPress={() => setAuthMode(authMode === 'LOGIN' ? 'REGISTER' : 'LOGIN')}>
+      <TouchableOpacity style={styles.modeToggleBtn} disabled={authLoading} onPress={() => router.setParams({mode:authMode === 'LOGIN' ? 'register' : 'login'})}>
         <Text style={{ color: '#666', fontSize: 14 }}>
           {authMode === 'LOGIN' ? 'BeeCup hesabın yok mu? ' : 'Zaten hesabın var mı? '}
-          <Text style={{ fontWeight: 'bold', color: '#132A13' }}>{authMode === 'LOGIN' ? 'Hemen Katıl' : 'Giriş Yap'}</Text>
+          <Text style={{ fontWeight: 'bold', color: '#153F30' }}>{authMode === 'LOGIN' ? 'Hemen Katıl' : 'Giriş Yap'}</Text>
         </Text>
       </TouchableOpacity>
     </ScrollView>
   );
 
   const renderDashboard = () => (
-    <ScrollView contentContainerStyle={styles.dashboardScroll} showsVerticalScrollIndicator={false}>
+    <ScrollView key={user.uid} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.dashboardScroll} showsVerticalScrollIndicator={false}>
       {/* Profile Header */}
       <View style={styles.profileHeader}>
         <View style={styles.avatarContainer}>
-          <Text style={styles.avatarText}>{user?.displayName?.charAt(0).toUpperCase() || 'U'}</Text>
+          <Text style={styles.avatarText}>{user?.displayName?.trim().charAt(0).toLocaleUpperCase('tr-TR') || 'B'}</Text>
         </View>
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <Text style={styles.profileName}>{user?.displayName || 'BeeCup Üyesi'}</Text>
@@ -404,27 +403,38 @@ export default function ProfileScreen() {
 
       {auth?.currentUser && auth.currentUser.uid===user.uid && <EmailStatus key={'email-'+user.uid} account={auth.currentUser}/>}
       <Rewards key={'rewards-'+user.uid} uid={user.uid} points={userData?.points} balance={userData?.balance} cached={cached && !!userData}/>
-      <Promo key={"promo-"+user.uid} uid={user.uid}/>
+
 
       {/* Menu Section: Hesabım */}
       <View style={styles.sectionContainer}>
         <Text style={styles.sectionTitle}>Hesabım</Text>
 
         <TouchableOpacity style={styles.menuItem} onPress={() => router.push('/orders')}>
-          <View style={styles.menuIconBox}><FileText size={20} color="#333" /></View>
+          <View style={styles.menuIconBox}><FileText size={20} color="#164635" /></View>
           <Text style={styles.menuItemText}>Siparişlerim</Text>
-          <ChevronRight size={20} color="#ccc" />
+          <ChevronRight size={20} color="#658071" />
         </TouchableOpacity>
         <View style={styles.separator} />
         <TouchableOpacity style={styles.menuItem} onPress={openEditProfile}>
-          <View style={styles.menuIconBox}><Settings size={20} color="#333" /></View>
+          <View style={styles.menuIconBox}><Settings size={20} color="#164635" /></View>
           <Text style={styles.menuItemText}>Hesap Ayarları</Text>
-          <ChevronRight size={20} color="#ccc" />
+          <ChevronRight size={20} color="#658071" />
         </TouchableOpacity>
 
         <View style={styles.separator} />
 
+        <TouchableOpacity accessibilityRole="button" style={styles.menuItem} onPress={()=>router.push('/notifications')}>
+          <View style={styles.menuIconBox}><Bell size={20} color="#164635"/></View>
+          <Text style={styles.menuItemText}>Bildirim tercihleri</Text>
+          <ChevronRight size={20} color="#658071"/>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.sectionContainer}>
         <Invitations key={"invite-"+user.uid} uid={user.uid}/>
+      </View>
+      <View style={{marginTop:12}}>
+        <Promo key={"promo-"+user.uid} uid={user.uid}/>
       </View>
 
       {/* Menu Section: Diğer */}
@@ -432,9 +442,9 @@ export default function ProfileScreen() {
         <Text style={styles.sectionTitle}>Gizlilik ve oturum</Text>
 
         <TouchableOpacity style={styles.menuItem} onPress={() => setActiveModal('legal')}>
-          <View style={styles.menuIconBox}><FileText size={20} color="#333" /></View>
+          <View style={styles.menuIconBox}><FileText size={20} color="#164635" /></View>
           <Text style={styles.menuItemText}>Yasal Metinler</Text>
-          <ChevronRight size={20} color="#ccc" />
+          <ChevronRight size={20} color="#658071" />
         </TouchableOpacity>
 
         <View style={styles.separator} />
@@ -442,14 +452,14 @@ export default function ProfileScreen() {
         <TouchableOpacity style={styles.menuItem} onPress={handleLogout}>
           <View style={styles.menuIconBox}><LogOut size={20} color="#E63946" /></View>
           <Text style={[styles.menuItemText, { color: '#E63946' }]}>Çıkış Yap</Text>
-          <ChevronRight size={20} color="#ccc" />
+          <ChevronRight size={20} color="#658071" />
         </TouchableOpacity>
       </View>
 
-      <TouchableOpacity accessibilityRole="button" disabled={closing} onPress={askClosure} style={styles.menuItem}>
-        <Text style={[styles.menuItemText,{color:'#AA3030'}]}>{closing?'İşlem sürüyor…':'Hesabımı sil'}</Text>
+      <TouchableOpacity accessibilityRole="button" disabled={closing} onPress={askClosure} style={{padding:22,alignSelf:"center"}}>
+        <Text style={{fontSize:14,color:'#AA3030'}}>{closing?'İşlem sürüyor…':'Hesabımı sil'}</Text>
       </TouchableOpacity>
-      <Text style={styles.version}>BeeCup</Text>
+
     </ScrollView>
   );
 
@@ -539,18 +549,18 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9F9F9' },
+  container: { flex: 1, backgroundColor: '#F7F9F4' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  scrollAuth: { flexGrow: 1, padding: 30, justifyContent: 'center' },
+  scrollAuth: { flexGrow: 1, padding: 22, justifyContent: 'center' },
 
   // Auth Styles (Redesigned)
-  brandTitle: { fontSize: 32, fontWeight: '900', color: '#132A13', textAlign: 'left' }, // Kept if needed elsewhere, but mostly replaced by authTitle
+  brandTitle: { fontSize: 32, fontWeight: '900', color: '#153F30', textAlign: 'left' }, // Kept if needed elsewhere, but mostly replaced by authTitle
 
-  authTitle: { fontSize: 32, fontWeight: '900', color: '#132A13', marginBottom: 10 },
+  authTitle: { fontSize: 32, fontWeight: '900', color: '#153F30', marginBottom: 10 },
   authSub: { fontSize: 16, color: '#666', lineHeight: 22 },
 
-  inputContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#f9f9f9', borderRadius: 12, paddingHorizontal: 15, height: 56, marginBottom: 5, borderWidth: 1, borderColor: '#eee' },
-  input: { flex: 1, marginLeft: 12, fontSize: 16, color: '#333', height: '100%' },
+  inputContainer: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 16, paddingHorizontal: 15, minHeight: 56, marginBottom: 5, borderWidth: 1, borderColor: '#eee' },
+  input: { flex: 1, marginLeft: 12, fontSize: 16, color: '#153F30', minHeight: 54, paddingVertical: 10 },
 
   formContainer: { gap: 15 },
 
@@ -564,9 +574,9 @@ const styles = StyleSheet.create({
   checked: { backgroundColor: '#4F772D', borderColor: '#4F772D' },
   checkboxLabel: { flex: 1, fontSize: 13, color: '#555', lineHeight: 18 },
 
-  sectionHeaderSm: { fontSize: 14, fontWeight: 'bold', color: '#132A13', marginTop: 15, marginBottom: 5 },
+  sectionHeaderSm: { fontSize: 14, fontWeight: 'bold', color: '#153F30', marginTop: 15, marginBottom: 5 },
 
-  primeBtn: { backgroundColor: '#4F772D', height: 56, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginTop: 10, shadowColor: '#4F772D', shadowOpacity: 0.3, shadowRadius: 8, elevation: 4 },
+  primeBtn: { backgroundColor: '#164635', minHeight: 56, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginTop: 10, shadowColor: '#4F772D', shadowOpacity: 0.3, shadowRadius: 8, elevation: 4 },
   primeBtnText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
 
   errorCard: { flexDirection: 'row', backgroundColor: '#FFEBEE', padding: 12, borderRadius: 12, marginBottom: 20, alignItems: 'center', gap: 10 },
@@ -575,28 +585,24 @@ const styles = StyleSheet.create({
   socialCircle: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#fff', borderWidth: 1, borderColor: '#eee', justifyContent: 'center', alignItems: 'center' },
 
   // Dashboard Styles (Redesigned)
-  dashboardScroll: { paddingBottom: 100, backgroundColor: '#F9F9F9' },
+  dashboardScroll: { paddingBottom: 22, backgroundColor: '#F7F9F4' },
 
-  profileHeader: { flexDirection: 'row', alignItems: 'center', padding: 25, paddingTop: 24, backgroundColor: '#fff', marginBottom: 15, borderBottomWidth: 1, borderBottomColor: '#f0f0f0' },
-  avatarContainer: { width: 70, height: 70, borderRadius: 35, backgroundColor: '#f0f0f0', justifyContent: 'center', alignItems: 'center', marginRight: 20, borderWidth: 1, borderColor: '#ddd' },
-  avatarText: { fontSize: 28, fontWeight: 'bold', color: '#888' },
-  profileName: { fontSize: 20, fontWeight: 'bold', color: '#132A13' }, // Dark Green
-  profileEmail: { fontSize: 13, color: '#888', marginTop: 2 },
-
-  sectionContainer: { marginTop: 10, backgroundColor: '#fff', borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#f0f0f0' },
-  sectionTitle: { fontSize: 13, fontWeight: 'bold', color: '#4F772D', marginHorizontal: 20, marginTop: 20, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.5 },
-
-  menuItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 16, paddingHorizontal: 20, backgroundColor: '#fff' },
-  menuIconBox: { width: 30, alignItems: 'center', marginRight: 15 },
-  menuItemText: { flex: 1, fontSize: 16, color: '#333' },
-  separator: { height: 1, backgroundColor: '#f5f5f5', marginLeft: 65 }, // Indented separator
-
-  version: { textAlign: 'center', color: '#ccc', fontSize: 11, marginTop: 40, marginBottom: 40 },
+  profileHeader: { flexDirection:'row', alignItems:'center', padding:18, gap:14 },
+  avatarContainer: { width:54, height:54, borderRadius:18, backgroundColor:'#FFDF8B', justifyContent:'center', alignItems:'center' },
+  avatarText: { fontSize:24, fontWeight:'800', color:'#153F30' },
+  profileName: { fontSize:22, letterSpacing:-0.5, fontWeight:'800', color:'#153F30' },
+  profileEmail: { fontSize:14, color:'#52685B', marginTop:3 },
+  sectionContainer: { marginTop:12, marginHorizontal:18, borderRadius:20, backgroundColor:'#fff', overflow:'hidden' },
+  sectionTitle: { fontSize:17, fontWeight:'800', color:'#153F30', marginHorizontal:18, marginTop:18, marginBottom:6 },
+  menuItem: { flexDirection:'row', alignItems:'center', paddingVertical:11, paddingHorizontal:16, gap:12 },
+  menuIconBox: { width:36, height:36, borderRadius:12, backgroundColor:'#EDF4ED', alignItems:'center', justifyContent:'center' },
+  menuItemText: { flex:1, fontSize:15, fontWeight:'600', color:'#234732' },
+  separator: { height:1, backgroundColor:'#EDF2EB', marginLeft:64 },
 
   // Retain Modal Styles
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 },
   modalContent: { backgroundColor: '#fff', borderRadius: 24, padding: 20, maxHeight: '80%' },
-  modalTitle: { fontSize: 18, fontWeight: 'bold', color: '#132A13' },
+  modalTitle: { fontSize: 18, fontWeight: 'bold', color: '#153F30' },
 
   menuContainer: { backgroundColor: '#fff', borderRadius: 20, padding: 5, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, elevation: 2 },
   menuGroup: {},
@@ -608,7 +614,7 @@ const styles = StyleSheet.create({
   logoutBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: '#fff', marginTop: 20, borderTopWidth: 1, borderBottomWidth: 1, borderColor: '#f0f0f0' },
   logoutText: { color: '#E53935', fontWeight: 'bold', fontSize: 16 },
 
-  modalHeaderDark: { backgroundColor: '#132A13', padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+  modalHeaderDark: { backgroundColor: '#153F30', padding: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopLeftRadius: 24, borderTopRightRadius: 24 },
   modalTitleDark: { fontSize: 18, fontWeight: 'bold', color: '#ECF39E' },
   qrContainer: { alignItems: 'center', justifyContent: 'center', padding: 40, backgroundColor: '#fff' },
 });
