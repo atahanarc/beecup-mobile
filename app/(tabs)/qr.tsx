@@ -5,7 +5,7 @@ import { Flashlight,ScanLine } from 'lucide-react-native';
 import React,{useEffect,useRef,useState} from 'react';
 import { ActivityIndicator,AppState,Linking,ScrollView,StyleSheet,Text,TouchableOpacity,View } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {saleInventory} from '../../services/catalogue';
+import {watchSaleInventory} from '../../services/catalogue';
 import {useCart} from '../../context/CartContext';
 import {db} from '../../firebase';
 import {decodeMachine,resolveMachine} from '../../services/machine';
@@ -34,26 +34,29 @@ function Scanner(){
   useEffect(()=>{
     if(!id || !db) return;
     let active=true;
+    let cancelExpiry:(()=>void)|undefined;
     const timer=setTimeout(()=>{
       if(active) setResult({error:'Otomata ulaşılamadı. İnternet bağlantını kontrol et.'});
     },9000);
     const stop=onSnapshot(doc(db,'locations',id),{includeMetadataChanges:true},snap=>{
       if(!active) return;
+      cancelExpiry?.();
       const confirmed=!snap.metadata.fromCache && !snap.metadata.hasPendingWrites;
       if(!confirmed) {
         setResult(old=>old?.machine ? resolveMachine(id,undefined,false) : old);
         return;
       }
       clearTimeout(timer);
-      setStock(saleInventory(snap.data()));
+      cancelExpiry=watchSaleInventory(snap.data(),setStock);
       setResult(resolveMachine(id,snap.data(),true));
     },error=>{
       if(!active) return;
+      cancelExpiry?.();
       clearTimeout(timer);
       recordFailure('locations',error);
       setResult({error:'Otomat bilgisi doğrulanamadı. Tekrar dene.'});
     });
-    return ()=>{active=false;clearTimeout(timer);stop();};
+    return ()=>{active=false;cancelExpiry?.();clearTimeout(timer);stop();};
   },[id]);
   const scan=({data}:{data:string})=>{
     if(locked.current) return;
