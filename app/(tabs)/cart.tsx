@@ -1,105 +1,118 @@
-import { review } from '../../services/cart';
-import { ProductPhoto } from '../../components/ProductPhoto';
 import { useRouter } from 'expo-router';
-import { Trash2, Minus, Plus, QrCode } from 'lucide-react-native';
+import { ChevronRight, MapPin, Minus, Plus, QrCode, ShoppingBag, Trash2 } from 'lucide-react-native';
 import React from 'react';
-import { FlatList, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlatList, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useCart } from '../../context/CartContext'; // DİKKAT: Yolu düzelttik (../ yerine ../../)
+import { ProductPhoto } from '../../components/ProductPhoto';
+import { useCart } from '../../context/CartContext';
+import { review } from '../../services/cart';
+import { walletText as money } from '../../services/rewards';
 
-const money=(amount:number)=>'₺'+amount.toLocaleString('tr-TR',{maximumFractionDigits:2});
 export default function CartScreen() {
-  const { cart, removeFromCart, totalAmount, market, decrease, addToCart, blocked } = useCart();
+  const { cart, count, removeFromCart, totalAmount, market, decrease, addToCart, blocked } = useCart();
   const router = useRouter();
-
-  const ready=review(cart,market);
-  if (cart.length === 0) {
-    return (
-      <View style={styles.emptyContainer}>
-        <Text style={styles.emptyText}>Sepetin şu an boş</Text>
-        <TouchableOpacity onPress={() => router.push("/(tabs)")} style={styles.backBtn}>
-          <Text style={styles.backText}>Lezzetleri Keşfet</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
+  const ready = review(cart, market);
   return (
-    <SafeAreaView edges={['top','left','right']} style={styles.container}>
-      <StatusBar barStyle="dark-content" />
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Sepetim</Text>
-        <TouchableOpacity onPress={()=>router.navigate('/(tabs)/beebul')} style={{paddingTop:12}}>
-          <Text style={{color:'#4F772D',fontWeight:'700'}}>{market.location || 'Stok kontrolü için otomat seç'}  ›</Text>
-        </TouchableOpacity>
-      </View>
-
+    <SafeAreaView edges={['top','left','right']} style={s.screen}>
       <FlatList
         data={cart}
+        contentContainerStyle={s.list}
         keyExtractor={item => item.id}
-        contentContainerStyle={{ padding: 20 }}
-        renderItem={({ item }) => (
-          <View style={styles.item}>
-            <ProductPhoto uri={item.img} style={styles.image} />
-            <View style={styles.info}>
-              <Text style={styles.name}>{item.name}</Text>
-              {item.issue ? <Text style={{color:'#9A4020',marginTop:4}}>{item.issue}</Text> :
-                <Text style={styles.price}>{money(item.cents/100)}</Text>}
-              <View style={{flexDirection:'row',alignItems:'center',marginTop:8}}>
-                <TouchableOpacity accessibilityLabel={item.name+' azalt'} onPress={()=>decrease(item.id)} style={styles.step}>
-                  <Minus color="#36571F" size={18}/>
+        ListHeaderComponent={<>
+          <View style={s.row}>
+            <Text accessibilityRole="header" style={s.title}>Sepetim</Text>
+            {count > 0 && <Text style={s.count}>{count} ürün</Text>}
+          </View>
+          <TouchableOpacity accessibilityRole="button" style={s.machine} onPress={()=>router.navigate('/(tabs)/beebul')}>
+            <MapPin size={21} color="#164635"/>
+            <View style={s.flex}>
+              <Text style={s.name}>{market.location || 'Otomat seç'}</Text>
+              <Text style={s.muted}>{market.location ? 'Otomatı değiştir' : 'Stok ve fiyatları kontrol et'}</Text>
+            </View>
+            <ChevronRight color="#164635" size={18}/>
+          </TouchableOpacity>
+        </>}
+        ListEmptyComponent={<View style={s.empty}>
+          <View style={s.bag}><ShoppingBag size={32} color="#153F30"/></View>
+          <Text style={s.subtitle}>Sepetin henüz boş</Text>
+          <TouchableOpacity accessibilityRole="button" onPress={()=>router.navigate('/(tabs)')} style={s.button}>
+            <Text style={s.action}>Menüye git</Text>
+          </TouchableOpacity>
+        </View>}
+        renderItem={({item})=>(
+          <View style={s.card}>
+            <View style={s.row}>
+              <ProductPhoto uri={item.img || item.product?.imgPackaged} style={s.image} contentFit="contain"/>
+              <View style={s.flex}>
+                <Text style={s.name}>{item.name}</Text>
+                {item.issue ? <Text style={s.warn}>{item.issue}</Text> :
+                  <Text style={s.muted}>{money(item.product?.price)} / adet</Text>}
+              </View>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.name+' sepetten çıkar'}
+                style={s.step} onPress={()=>removeFromCart(item.id)}>
+                <Trash2 size={19} color="#9B402A"/>
+              </TouchableOpacity>
+            </View>
+            <View style={s.amountRow}>
+              <View style={s.counter}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.name+' azalt'} onPress={()=>decrease(item.id)} style={s.step}>
+                  <Minus color="#164635" size={18}/>
                 </TouchableOpacity>
-                <Text style={{minWidth:36,textAlign:'center',fontWeight:'700'}}>{item.quantity}</Text>
-                <TouchableOpacity accessibilityLabel={item.name+' artır'} disabled={!item.canAdd}
-                  onPress={()=>addToCart(item.id)} style={[styles.step,!item.canAdd && {opacity:0.35}]}>
-                  <Plus color="#36571F" size={18}/>
+                <Text accessibilityLiveRegion="polite" style={s.name}>{item.quantity}</Text>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.name+' artır'} disabled={!item.canAdd}
+                  onPress={()=>addToCart(item.id)} style={s.step}>
+                  <Plus color={item.canAdd?'#164635':'#A9B6AF'} size={18}/>
                 </TouchableOpacity>
               </View>
+              {!item.issue && <Text style={s.price}>{money(item.cents/100)}</Text>}
             </View>
-            <TouchableOpacity accessibilityLabel={item.name+' sepetten çıkar'} style={styles.step} onPress={() => removeFromCart(item.id)}>
-              <Trash2 size={20} color="#E63946" />
-            </TouchableOpacity>
           </View>
         )}
+        ListFooterComponent={count ? <View style={s.footer}>
+          <View style={s.amountRow}>
+            <Text style={s.light}>{blocked ? 'Geçerli ürünler' : market.location ? 'Toplam' : 'Tahmini toplam'}</Text>
+            <Text style={s.total}>{market.issue ? '—' : money(totalAmount)}</Text>
+          </View>
+          {blocked && <Text style={s.light}>Uyarı olan ürünler toplama dahil edilmedi. Sepetini kontrol et.</Text>}
+          {ready && <TouchableOpacity accessibilityRole="button" style={s.button} onPress={()=>router.push('/review')}>
+            <Text style={s.action}>Siparişi incele</Text><ChevronRight size={19} color="#153F30"/>
+          </TouchableOpacity>}
+          <TouchableOpacity accessibilityRole="button" style={s.scan} onPress={()=>router.navigate('/(tabs)/qr')}>
+            <QrCode size={20} color="#FFDF8B"/>
+            <Text style={s.light}>Otomat QR kodunu tara</Text>
+          </TouchableOpacity>
+          <Text style={s.note}>Ödeme henüz kullanılamıyor.</Text>
+        </View> : undefined}
       />
-
-      <View style={styles.footer}>
-        <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>{blocked ? 'Geçerli ürünler' : market.location ? 'Toplam' : 'Tahmini toplam'}</Text>
-          <Text style={styles.totalPrice}>{market.issue ? '—' : money(totalAmount)}</Text>
-        </View>
-        {blocked && <Text style={{color:'#9A4020',textAlign:'center',marginBottom:8}}>Uyarı olan ürünler toplama dahil edilmedi.</Text>}
-        {ready && <TouchableOpacity style={styles.checkoutBtn} onPress={()=>router.push('/review')}>
-          <Text style={styles.btnText}>Siparişi incele</Text>
-        </TouchableOpacity>}
-        <TouchableOpacity style={[styles.checkoutBtn,{marginBottom:8},ready && {backgroundColor:'#fff',padding:12}]} onPress={()=>router.navigate('/(tabs)/qr')}>
-          <QrCode size={21} color={ready ? "#36571F" : "#fff"}/>
-          <Text style={[styles.btnText,ready && {color:"#36571F",fontSize:15}]}>Otomat QR kodunu tara</Text>
-        </TouchableOpacity>
-        <Text style={{color:'#535D50',textAlign:'center'}}>Ödeme henüz kullanılamıyor.</Text>
-      </View>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F7F9F4' },
-  header: { padding: 20, backgroundColor: '#fff', paddingTop: 12 }, // Tab olduğu için padding
-  headerTitle: { fontSize: 24, fontWeight: '900', color: '#132A13' },
-  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  emptyText: { fontSize: 18, color: '#888', marginBottom: 20 },
-  backBtn: { padding: 15, backgroundColor: '#4F772D', borderRadius: 12 },
-  backText: { color: '#fff', fontWeight: 'bold' },
-  item: { flexDirection: 'row', backgroundColor: '#fff', padding: 15, borderRadius: 16, marginBottom: 15, alignItems: 'center', shadowColor: "#000", shadowOpacity: 0.05, shadowRadius: 5, elevation: 2 },
-  image: { width: 60, height: 60, borderRadius: 10, marginRight: 15 },
-  step:{width:44,height:44,alignItems:'center',justifyContent:'center',backgroundColor:'#F2F6ED',borderRadius:22},
-  info: { flex: 1 },
-  name: { fontWeight: 'bold', fontSize: 16, color: '#132A13' },
-  price: { color: '#4F772D', fontWeight: 'bold', marginTop: 4 },
-  footer: { backgroundColor: '#fff', padding: 25, borderTopLeftRadius: 30, borderTopRightRadius: 30, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 10, elevation: 20 },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 20 },
-  totalLabel: { fontSize: 18, fontWeight: 'bold', color: '#666' },
-  totalPrice: { fontSize: 24, fontWeight: '900', color: '#132A13' },
-  checkoutBtn: { backgroundColor: '#4F772D', flexDirection: 'row', justifyContent: 'center', alignItems: 'center', padding: 18, borderRadius: 16, gap: 10 },
-  btnText: { color: '#fff', fontSize: 18, fontWeight: 'bold' }
+const s=StyleSheet.create({
+  screen:{flex:1,backgroundColor:'#F7F9F4'},
+  list:{padding:18,paddingBottom:26,flexGrow:1},
+  flex:{flex:1,gap:4},
+  row:{flexDirection:'row',alignItems:'center',gap:10},
+  title:{flex:1,fontSize:27,letterSpacing:-0.7,fontWeight:'800',color:'#12392B'},
+  count:{backgroundColor:'#FFE5A1',color:'#52390E',fontWeight:'700',borderRadius:14,paddingHorizontal:12,paddingVertical:6},
+  machine:{backgroundColor:'#E7F0E7',marginVertical:16,borderRadius:18,padding:15,flexDirection:'row',alignItems:'center',gap:10},
+  empty:{alignItems:'center',gap:18,paddingVertical:48},
+  bag:{width:76,height:76,borderRadius:26,backgroundColor:'#E7F0E7',alignItems:'center',justifyContent:'center'},
+  subtitle:{fontSize:21,fontWeight:'800',color:'#153F30',textAlign:'center'},
+  card:{backgroundColor:'#fff',borderRadius:21,padding:14,marginBottom:12,gap:12},
+  image:{width:64,height:72,borderRadius:12},
+  name:{color:'#153F30',fontWeight:'700',fontSize:16},
+  muted:{color:'#52685B',fontSize:14},
+  warn:{color:'#973B1C',fontWeight:'600'},
+  amountRow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8},
+  counter:{flexDirection:'row',alignItems:'center',gap:6,backgroundColor:'#EEF4ED',borderRadius:22},
+  step:{width:44,height:44,alignItems:'center',justifyContent:'center'},
+  price:{fontSize:18,fontWeight:'800',color:'#153F30'},
+  footer:{borderRadius:22,padding:18,backgroundColor:'#153F30',gap:10,marginTop:4},
+  light:{color:'#F1F8EF',fontSize:15,flexShrink:1},
+  total:{color:'#fff',fontSize:24,fontWeight:'800'},
+  button:{backgroundColor:'#FFDB80',paddingHorizontal:20,paddingVertical:14,borderRadius:16,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6},
+  action:{color:'#153F30',fontSize:17,fontWeight:'700',flexShrink:1},
+  scan:{minHeight:44,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9},
+  note:{fontSize:13,color:'#D5E7DA',textAlign:'center'},
 });
