@@ -3,8 +3,13 @@ import {AppState,View,Text,TouchableOpacity,StyleSheet} from 'react-native';
 import {type User} from 'firebase/auth';
 import {useVerification} from '../services/useVerification';
 
-export default function EmailStatus({account}:{account:User}){
+export default function EmailStatus({account,onVerified}:{account:User;onVerified:()=>void}){
   const {busy,verified,seconds,run,message}=useVerification(account);
+  const previous=React.useRef(verified);
+  useEffect(()=>{
+    if(verified && !previous.current) onVerified();
+    previous.current=verified;
+  },[verified,onVerified]);
   useEffect(()=>{
     if(verified) return;
     const sub=AppState.addEventListener('change',status=>{

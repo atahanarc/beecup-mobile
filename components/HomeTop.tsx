@@ -60,9 +60,9 @@ export default function HomeTop({uid,location,stock,reset}:Props){
         <View style={s.row}>
           <View style={{flex:1,gap:5}}>
             <Text style={s.amount}>BeeCup</Text>
-            <Text style={s.light}>Katıl, 5 yıldız kazan. 15 yıldızla dilediğin ürünü seç.</Text>
+            <Text style={s.light}>15 yıldız biriktir, dilediğin ürünü seç.</Text>
           </View>
-          <Comb filled={5}/>
+          <Comb filled={0}/>
         </View>
         <View style={[s.row,{marginTop:12}]}>
           {['Katıl','Giriş yap'].map((text,i)=><TouchableOpacity key={text} accessibilityRole="button" style={[s.button,i===0 && {backgroundColor:'#FFD16A'}]} onPress={()=>go(i?'login':'register')}>

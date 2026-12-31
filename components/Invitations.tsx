@@ -15,7 +15,7 @@ export default function Invitations({uid}:{uid:string}){
     </TouchableOpacity>
     {expanded && <>
       {summary && <>
-        <Text style={s.body}>Yeni üye olan arkadaşın e-postasını doğrulayıp kodunu kullandığında ikiniz de 5 yıldız kazanırsınız. Arkadaşının üyelik hediyesiyle birlikte toplam 10 yıldızı olur.</Text>
+        <Text style={s.body}>İkiniz de telefonunuzu SMS ile doğruladıktan sonra yeni üye olan arkadaşın e-postasını doğrulayıp kodunu kullandığında ikiniz de 5 yıldız kazanırsınız. Arkadaşının üyelik hediyesiyle birlikte toplam 10 yıldızı olur.</Text>
         <Text selectable style={s.title}>Kodun · {summary.code}</Text>
         <Text style={s.body}>Kabul edilen davetler · {summary.count}</Text>
       </>}

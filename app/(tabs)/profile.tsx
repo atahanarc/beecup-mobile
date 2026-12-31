@@ -20,7 +20,7 @@ import {verification} from '../../services/useVerification';
 import Rewards from '../../components/Rewards';
 import {recordFailure} from '../../services/diagnostics';
 import { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth';
-import { doc, runTransaction, onSnapshot, setDoc, writeBatch, serverTimestamp } from 'firebase/firestore';
+import { doc, runTransaction, onSnapshot, setDoc } from 'firebase/firestore';
 import {
   Bell, AlertCircle,
   Calendar,
@@ -158,29 +158,34 @@ export default function ProfileScreen() {
         setUserData(snapshot.data() ?? null);
       }, error => {
         if (auth?.currentUser?.uid !== current.uid) return;
-        mark('error');recordFailure('profile',error);
+        mark(error.code==='permission-denied'?'denied':'error');recordFailure('profile',error);
         setUserData(null);
       });
     });
     return () => { stopAuth(); stopProfile(); };
   }, [retry]);
 
+  const refreshProfile=React.useCallback(()=>reload(n=>n+1),[]);
   async function completeProfile(){
     const current=auth?.currentUser;
     if(!db || !current?.email || !current.emailVerified || current.uid!==user?.uid || state!=='missing')return;
     const ref=doc(db,'users',current.uid);
-    const welcome=doc(ref,'starHistory','welcome');
+
     mark('loading');
     try{
       await runTransaction(db,async tx=>{
         if((await tx.get(ref)).exists())return;
-        if((await tx.get(welcome)).exists() || auth?.currentUser?.uid!==current.uid)throw Error('existing');
+        if(auth?.currentUser?.uid!==current.uid)throw Error('existing');
         tx.set(ref,{email:current.email,fullName:current.displayName?.trim()||'BeeCup Üyesi',
-          phone:mobileNumber(current.phoneNumber||'')||'',allowSms:false,allowEmail:false,points:5,balance:0,createdAt:new Date().toISOString()});
-        tx.set(welcome,{kind:'welcome',delta:5,createdAt:serverTimestamp()});
+          phone:mobileNumber(current.phoneNumber||'')||'',allowSms:false,allowEmail:false,points:0,balance:0,createdAt:new Date().toISOString()});
+
       });
       reload(n=>n+1);
-    }catch{mark('error');Alert.alert('Hesap tamamlanamadı','Tekrar dene veya destek ekibine ulaş.');}
+    }catch(error){
+      if(auth?.currentUser?.uid!==current.uid)return;
+      recordFailure('profile',error);
+      mark((error as {code?:string})?.code==='permission-denied'?'denied':'missing');
+    }
   }
 
   const resetPassword = async () => {
@@ -225,7 +230,7 @@ export default function ProfileScreen() {
   };
 
   const openEditProfile = () => {
-    if(!userData)return Alert.alert('Hesap bilgileri bekleniyor','Bağlantını kontrol edip tekrar dene.');
+    if(!userData){ reload(n=>n+1); return; }
     setEditFullName(userData.fullName || user?.displayName || '');
     setEditPhone(userData?.phone ?? user.phoneNumber ?? '');
     setActiveModal('settings');
@@ -261,23 +266,22 @@ export default function ProfileScreen() {
       await updateProfile(userCredential.user, { displayName: fullName });
 
       // Save extended profile
-      const batch=writeBatch(db);
-      batch.set(doc(db,'users',userCredential.user.uid,'starHistory','welcome'),{kind:'welcome',delta:5,createdAt:serverTimestamp()});
-      batch.set(doc(db, "users", userCredential.user.uid), {
+      await setDoc(doc(db, "users", userCredential.user.uid), {
         fullName,
         email:email.trim(),
         phone:number,
         ...(birthDate ? {birthDate} : {}),
         allowSms,
         allowEmail,
-        points: 5, // Hoşgeldin puanı
+        points: 0,
         balance: 0,
         createdAt: new Date().toISOString()
       });
 
-      await batch.commit();
+
       setUser({ ...userCredential.user, displayName: fullName });
     } catch (error: any) {
+      recordFailure('profile',error);
       setErrorMsg(accountError(error, 'register'));
     } finally {
       setAuthLoading(false);
@@ -429,11 +433,11 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      {auth?.currentUser && auth.currentUser.uid===user.uid && <EmailStatus key={'email-'+user.uid} account={auth.currentUser}/>}
+      {auth?.currentUser && auth.currentUser.uid===user.uid && <EmailStatus onVerified={refreshProfile} key={'email-'+user.uid} account={auth.currentUser}/>}
       {!userData ? <View style={styles.sectionContainer}>
         <Text style={styles.sectionTitle}>BeeCup Cüzdan</Text>
-        <Text style={{margin:14}}>{state==='missing'?'Hesap kaydın eksik. E-postanı doğruladıktan sonra cüzdanını oluşturabilirsin.':state==='loading'?'Cüzdanın yükleniyor…':state==='waiting'?'Bağlantı bekleniyor.':'Cüzdanına şu an ulaşamıyoruz.'}</Text>
-        {state!=='loading' && <TouchableOpacity style={styles.menuItem} onPress={state==='missing'&&auth?.currentUser?.emailVerified?completeProfile:()=>reload(n=>n+1)}>
+        <Text style={{margin:14}}>{state==='denied'?'Hesap kaydına erişim izni alınamadı. Sorun sürerse destek ekibine ulaş.':state==='missing'?(auth?.currentUser?.emailVerified?'Cüzdanını oluşturmak için kaydını tamamla.':'E-postanı doğruladıktan sonra cüzdanını oluşturabilirsin.'):state==='loading'?'Cüzdanın yükleniyor…':state==='waiting'?'Bağlantı bekleniyor.':'Cüzdanına şu an ulaşamıyoruz.'}</Text>
+        {state!=='loading' && (state!=='missing'||auth?.currentUser?.emailVerified) && <TouchableOpacity style={styles.menuItem} onPress={state==='missing'&&auth?.currentUser?.emailVerified?completeProfile:()=>reload(n=>n+1)}>
           <Text style={styles.menuItemText}>{state==='missing'&&auth?.currentUser?.emailVerified?'Kaydımı tamamla':'Yeniden dene'}</Text></TouchableOpacity>}
       </View>:<Rewards key={'rewards-'+user.uid} uid={user.uid} points={userData?.points} balance={userData?.balance} cached={cached && !!userData}/>}
 
@@ -450,7 +454,7 @@ export default function ProfileScreen() {
         <View style={styles.separator} />
         <TouchableOpacity style={styles.menuItem} onPress={openEditProfile}>
           <View style={styles.menuIconBox}><Settings size={20} color="#164635" /></View>
-          <Text style={styles.menuItemText}>Hesap Ayarları</Text>
+          <Text style={styles.menuItemText}>{userData?'Hesap Ayarları':'Hesap bilgilerini yenile'}</Text>
           <ChevronRight size={20} color="#658071" />
         </TouchableOpacity>
 
@@ -465,9 +469,9 @@ export default function ProfileScreen() {
 
       <View style={styles.sectionContainer}>
         <TouchableOpacity style={styles.menuItem} onPress={()=>router.push({pathname:'/(tabs)',params:{favorites:String(Date.now()),selectedLocationId:market.locationId,selectedLocationName:market.location}})}><Text style={styles.menuItemText}>Favorilerim</Text></TouchableOpacity>
-        <FoodPreferences key={user.uid} uid={user.uid}/>
+        <FoodPreferences key={'food-'+user.uid} uid={user.uid}/>
         <TouchableOpacity style={styles.menuItem} onPress={()=>showBirthday(!birthday)}><Text style={styles.menuItemText}>Doğum günü  {birthday?'−':'+'}</Text></TouchableOpacity>
-        {birthday && <Perks key={user.uid} uid={user.uid}/>}
+        {birthday && <Perks key={'birthday-'+user.uid} uid={user.uid}/>}
         <TouchableOpacity style={styles.menuItem} onPress={async()=>{
           if(!auth||!user.email)return;
           try{await sendPasswordResetEmail(auth,user.email);Alert.alert('Şifre yenileme bağlantısı e-postana gönderildi.');}
@@ -558,7 +562,7 @@ export default function ProfileScreen() {
       <Modal onRequestClose={()=>setActiveModal(null)} visible={activeModal === 'settings'} animationType="slide" presentationStyle="pageSheet">
         <SafeAreaView style={{ flex: 1, backgroundColor: '#fff' }}>
           <View style={{ padding: 20, borderBottomWidth: 1, borderColor: '#eee', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={styles.modalTitle}>Hesap Ayarları</Text>
+            <Text style={styles.modalTitle}>{userData?'Hesap Ayarları':'Hesap bilgilerini yenile'}</Text>
             <TouchableOpacity onPress={() => setActiveModal(null)}><Text style={{ color: '#4F772D', fontWeight: 'bold' }}>Vazgeç</Text></TouchableOpacity>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:20,gap:15}}>

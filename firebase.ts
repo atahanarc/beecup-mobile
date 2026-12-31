@@ -36,6 +36,7 @@ function connect() {
     const auth = existing || !getReactNativePersistence ? getAuth(app) : initializeAuth(app, {
       persistence: getReactNativePersistence(AsyncStorage)
     });
+    auth.languageCode="tr";
     return {app,auth,db:getFirestore(app)};
   } catch (error) {
     recordFailure('firebase',error);

@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {Auth} from 'firebase/auth';
 
 const messages:Record<string,string>={
+  sms_required:'Yıldız kazanmak için SMS doğrulaması gerekiyor. Bu özellik henüz açılmadı.',
   session:'Oturumunu kontrol edip tekrar dene.',
   verify:'Davet için önce e-posta adresini doğrula.',
   invalid:'Kod geçersiz veya hesabından sonra oluşturulmuş.',
