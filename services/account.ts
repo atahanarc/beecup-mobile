@@ -26,3 +26,32 @@ export async function requestClosure(endpoint:string,getToken:()=>Promise<string
     return Object.hasOwn(reasons,data.status)?reasons[data.status]:failure;
   }catch{return failure;}
 }
+
+export const emailTaken = 'Bu e-posta adresiyle zaten bir BeeCup hesabın var.';
+export function accountError(error: unknown, action: 'register' | 'login' | 'update') {
+  const code = (error as {code?: unknown} | null)?.code;
+  switch (code) {
+    case 'auth/network-request-failed':
+    case 'unavailable':
+      return 'Bağlantı kurulamadı. İnternet bağlantını kontrol edip tekrar dene.';
+    case 'auth/too-many-requests':
+      return 'Çok fazla deneme yaptın. Biraz bekleyip tekrar dene.';
+    case 'auth/invalid-email':
+      return 'E-posta adresini kontrol et.';
+    case 'auth/email-already-in-use':
+      if (action === 'register') return emailTaken;
+      break;
+    case 'auth/weak-password':
+    case 'auth/password-does-not-meet-requirements':
+      return 'Şifreni aşağıdaki kurallara göre güncelle.';
+    case 'auth/invalid-credential':
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+      return 'E-posta adresini ve şifreni kontrol et.';
+  }
+  return {
+    register: 'Kayıt tamamlanamadı. Lütfen daha sonra tekrar dene.',
+    login: 'Giriş yapılamadı. Lütfen daha sonra tekrar dene.',
+    update: 'Profilin güncellenemedi. Lütfen daha sonra tekrar dene.',
+  }[action];
+}
