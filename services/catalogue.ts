@@ -8,7 +8,7 @@ export function productFromPanel(id:string, row:Row) {
   const name = text(row.name);
   const price = decimal(row.price);
   const category = text(row.cat) || text(row.category);
-  if (!id || !name || !Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(Math.round(price*100))) return null;
+  if (row.active===false || !id || !name || !Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(Math.round(price*100))) return null;
   const kcal = decimal(row.kcal);
   const protein = decimal((row.macros as Row | undefined)?.protein);
   return {
@@ -23,13 +23,37 @@ export function productFromPanel(id:string, row:Row) {
   };
 }
 export type Product = NonNullable<ReturnType<typeof productFromPanel>>;
-export function saleInventory(row?:Row):Record<string,number> {
+function reservations(row?:Row):{id:string;quantity:number;until:number}[] {
+  if (!Array.isArray(row?.reservedStock)) return [];
+  return row.reservedStock.filter(h=>typeof h?.id==='string' &&
+    Number.isSafeInteger(h.quantity) && h.quantity>0 && Number.isSafeInteger(h.until) && h.until>=0);
+}
+export function saleInventory(row?:Row,now=Date.now()):Record<string,number> {
   const stock = row?.inventory;
   if (row?.status !== 'active' || !stock || typeof stock !== 'object' || Array.isArray(stock)) return {};
+  const held=new Map<string,number>();
+  for(const {id,quantity,until} of reservations(row)) {
+    // Paid items stay reserved until delivery or release by the server.
+    if(until===0 || until>now) held.set(id,(held.get(id) ?? 0)+quantity);
+  }
   return Object.fromEntries(Object.entries(stock).flatMap(([id,value])=>{
     const qty = typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value.trim())) ? Number(value) : NaN;
-    return Number.isSafeInteger(qty) && qty>0 ? [[id,qty]] : [];
+    const available=qty-(held.get(id) ?? 0);
+    return Number.isSafeInteger(qty) && available>0 ? [[id,available]] : [];
   }));
+}
+// Recompute when a reservation expires even without a Firestore write.
+export function watchSaleInventory(row:Row|undefined,emit:(items:Record<string,number>)=>void) {
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  const refresh=()=>{
+    const now=Date.now();
+    emit(saleInventory(row,now));
+    let next=Infinity;
+    for(const {until} of reservations(row)) if(until>now && until<next) next=until;
+    if(next!==Infinity) timer=setTimeout(refresh,Math.min(next-now,2147483647));
+  };
+  refresh();
+  return ()=>clearTimeout(timer);
 }
 export function filterMenu(items:Product[], category:string, query:string) {
   const lower = (s:string)=>s.toLocaleLowerCase('tr-TR');
