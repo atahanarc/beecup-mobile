@@ -1,6 +1,6 @@
 import Promo from '../../components/Promo';
 import Invitations from '../../components/Invitations';
-import {mobileNumber,phoneHelp,requestClosure,confirmation} from '../../services/account';
+import {accountError,emailTaken,mobileNumber,phoneHelp,requestClosure,confirmation} from '../../services/account';
 import EmailStatus from '../../components/EmailStatus';
 import {verification} from '../../services/useVerification';
 import Rewards from '../../components/Rewards';
@@ -102,6 +102,12 @@ export default function ProfileScreen() {
   // Auth State
   const [authMode, setAuthMode] = useState<AuthMode>('LOGIN');
 
+  useEffect(() => {
+    setErrorMsg(null);
+    setPassword('');
+    setShowPassword(false);
+  }, [authMode]);
+
   // Handle params mode
   useEffect(() => {
     if (params.mode === 'login') {
@@ -190,7 +196,8 @@ export default function ProfileScreen() {
       setActiveModal(null);
       Alert.alert('Başarılı', 'Profil bilgileriniz güncellendi.');
     } catch (e: any) {
-      Alert.alert('Hata', e.message);
+      recordFailure('profile', e);
+      Alert.alert('Profil', accountError(e, 'update'));
     } finally {
       setUpdateLoading(false);
     }
@@ -203,21 +210,21 @@ export default function ProfileScreen() {
   };
 
   const handleLogin = async () => {
-    if (!auth || !db) { Alert.alert("Firebase bağlantısı kurulamadı."); return; }
+    if (!auth || !db) { Alert.alert("BeeCup’a şu anda ulaşılamıyor. Lütfen daha sonra tekrar dene."); return; }
     if (!email || !password) return setErrorMsg("Lütfen tüm alanları doldurun.");
     setAuthLoading(true);
     setErrorMsg(null);
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      await signInWithEmailAndPassword(auth, email.trim(), password);
     } catch (error: any) {
-      setErrorMsg("Giriş yapılamadı. Bilgilerinizi kontrol edin.");
+      setErrorMsg(accountError(error, 'login'));
     } finally {
       setAuthLoading(false);
     }
   };
 
   const handleRegister = async () => {
-    if (!auth || !db) { Alert.alert("Firebase bağlantısı kurulamadı."); return; }
+    if (!auth || !db) { Alert.alert("BeeCup’a şu anda ulaşılamıyor. Lütfen daha sonra tekrar dene."); return; }
     if (!email || !password || !fullName || !phone) return setErrorMsg("Lütfen zorunlu alanları doldurun.");
     const number=mobileNumber(phone);
     if(!number) return setErrorMsg(phoneHelp);
@@ -227,7 +234,7 @@ export default function ProfileScreen() {
     setAuthLoading(true);
     setErrorMsg(null);
     try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
       void verification(userCredential.user).run('send');
       await updateProfile(userCredential.user, { displayName: fullName });
 
@@ -236,7 +243,7 @@ export default function ProfileScreen() {
       batch.set(doc(db,'users',userCredential.user.uid,'starHistory','welcome'),{kind:'welcome',delta:5,createdAt:serverTimestamp()});
       batch.set(doc(db, "users", userCredential.user.uid), {
         fullName,
-        email,
+        email:email.trim(),
         phone:number,
         ...(birthDate ? {birthDate} : {}),
         allowSms,
@@ -249,7 +256,7 @@ export default function ProfileScreen() {
       await batch.commit();
       setUser({ ...userCredential.user, displayName: fullName });
     } catch (error: any) {
-      setErrorMsg(error.message);
+      setErrorMsg(accountError(error, 'register'));
     } finally {
       setAuthLoading(false);
     }
@@ -285,7 +292,7 @@ export default function ProfileScreen() {
   // --- Views ---
 
   const renderAuthScreen = () => (
-    <ScrollView contentContainerStyle={styles.scrollAuth} showsVerticalScrollIndicator={false}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scrollAuth} showsVerticalScrollIndicator={false}>
       <View style={{ alignItems: 'flex-start', marginBottom: 30, marginTop: 20 }}>
         <Text style={styles.authTitle}>{authMode === 'LOGIN' ? 'Giriş Yap' : 'BeeCup\'a Katıl'}</Text>
         <Text style={styles.authSub}>{authMode === 'LOGIN' ? 'Yıldız ayrıcalıklarından faydalanmak için giriş yap.' : 'Sağlıklı lezzetler ve ödüller dünyasına adım at.'}</Text>
@@ -294,13 +301,21 @@ export default function ProfileScreen() {
       {errorMsg && (
         <View style={styles.errorCard}>
           <AlertCircle color="#D32F2F" size={20} />
-          <Text style={styles.errorText}>{errorMsg}</Text>
+          <View style={{flex:1}}>
+            <Text accessibilityRole="alert" style={styles.errorText}>{errorMsg}</Text>
+            {authMode === 'REGISTER' && errorMsg === emailTaken && (
+              <TouchableOpacity accessibilityRole="button" onPress={()=>setAuthMode('LOGIN')}
+                style={{minHeight:44,justifyContent:'center'}}>
+                <Text style={{fontWeight:'700',color:'#174531'}}>Giriş yap</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       )}
 
       {authMode === 'LOGIN' ? (
         <View style={styles.formContainer}>
-          <CustomInput icon={<Mail size={20} color="#4F772D" />} placeholder="E-Posta Adresi" value={email} onChangeText={setEmail} keyboardType="email-address" />
+          <CustomInput icon={<Mail size={20} color="#4F772D" />} placeholder="E-Posta Adresi" value={email} onChangeText={(value:string)=>{setEmail(value);setErrorMsg(null);}} keyboardType="email-address" />
           <CustomInput
             icon={<Lock size={20} color="#4F772D" />}
             placeholder="Şifre"
@@ -318,7 +333,7 @@ export default function ProfileScreen() {
       ) : (
         <View style={styles.formContainer}>
           <CustomInput icon={<User size={20} color="#4F772D" />} placeholder="Ad Soyad" value={fullName} onChangeText={setFullName} />
-          <CustomInput icon={<Mail size={20} color="#4F772D" />} placeholder="E-Posta" value={email} onChangeText={setEmail} keyboardType="email-address" />
+          <CustomInput icon={<Mail size={20} color="#4F772D" />} placeholder="E-Posta" value={email} onChangeText={(value:string)=>{setEmail(value);setErrorMsg(null);}} keyboardType="email-address" />
           <CustomInput icon={<PhoneIcon size={20} color="#4F772D" />} placeholder="Cep Telefonu (5XX...)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
 
           {/* Date Picker Trigger */}
@@ -364,7 +379,7 @@ export default function ProfileScreen() {
 
       {/* Toggle Mode */}
       <View style={{ flex: 1 }} />
-      <TouchableOpacity style={styles.modeToggleBtn} onPress={() => setAuthMode(authMode === 'LOGIN' ? 'REGISTER' : 'LOGIN')}>
+      <TouchableOpacity style={styles.modeToggleBtn} disabled={authLoading} onPress={() => setAuthMode(authMode === 'LOGIN' ? 'REGISTER' : 'LOGIN')}>
         <Text style={{ color: '#666', fontSize: 14 }}>
           {authMode === 'LOGIN' ? 'BeeCup hesabın yok mu? ' : 'Zaten hesabın var mı? '}
           <Text style={{ fontWeight: 'bold', color: '#132A13' }}>{authMode === 'LOGIN' ? 'Hemen Katıl' : 'Giriş Yap'}</Text>
@@ -387,8 +402,8 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      {auth?.currentUser && auth.currentUser.uid===user.uid && <EmailStatus key={user.uid} account={auth.currentUser}/>}
-      <Rewards key={user.uid} uid={user.uid} points={userData?.points} balance={userData?.balance} cached={cached && !!userData}/>
+      {auth?.currentUser && auth.currentUser.uid===user.uid && <EmailStatus key={'email-'+user.uid} account={auth.currentUser}/>}
+      <Rewards key={'rewards-'+user.uid} uid={user.uid} points={userData?.points} balance={userData?.balance} cached={cached && !!userData}/>
       <Promo key={"promo-"+user.uid} uid={user.uid}/>
 
       {/* Menu Section: Hesabım */}
@@ -555,7 +570,7 @@ const styles = StyleSheet.create({
   primeBtnText: { color: '#fff', fontSize: 18, fontWeight: 'bold' },
 
   errorCard: { flexDirection: 'row', backgroundColor: '#FFEBEE', padding: 12, borderRadius: 12, marginBottom: 20, alignItems: 'center', gap: 10 },
-  errorText: { color: '#D32F2F', flex: 1 },
+  errorText: { color: '#A5222D', lineHeight: 20 },
 
   socialCircle: { width: 50, height: 50, borderRadius: 25, backgroundColor: '#fff', borderWidth: 1, borderColor: '#eee', justifyContent: 'center', alignItems: 'center' },
 
