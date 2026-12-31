@@ -37,9 +37,9 @@ const HomeHeader = ({ available, stockLabel, currentUser, currentLocation, route
   return (
     <View>
       <View onLayout={e=>setSearchBarY(e.nativeEvent.layout.height)}>
-        <HomeTop key={currentUser?.uid || 'guest'} uid={currentUser?.uid}
+        <HomeTop key={'home-'+(currentUser?.uid || 'guest')} uid={currentUser?.uid}
           location={isLocationSelected?currentLocation:undefined} stock={stockLabel} reset={resetLocation}/>
-        {currentUser?.emailVerified && <Offers key={currentUser.uid} uid={currentUser.uid}/>}
+        {currentUser?.emailVerified && <Offers key={'offers-'+currentUser.uid} uid={currentUser.uid}/>}
       </View>
       <View style={styles.toolbar}>
         <View style={styles.searchContainer}>
@@ -222,7 +222,7 @@ export default function HomeScreen() {
   const filteredProducts = activeCat==='Sana özel'?
     suggest(products,available,favorites.ids,recent && recent.uid===uid?recent.ids:[]):activeCat==='Favorilerim'?available.filter(p=>favorites.ids.includes(p.id)):special && !searchQuery.trim()?pickMeals(available,activeCat):filterMenu(available,activeCat,searchQuery);
   const resetLocation = () => router.replace('/(tabs)');
-  const failure = !db ? 'Firebase ayarları eksik veya geçersiz.' : menuError
+  const failure = !db ? 'Menüye şu anda ulaşılamıyor. Lütfen daha sonra tekrar dene.' : menuError
     ? 'Menü yüklenemedi.' : selected?.error;
 
   const renderItem = ({ item }: { item: any }) => {
