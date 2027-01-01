@@ -4,6 +4,7 @@ import {useFavorites} from '../../services/useFavorites';
 import {Heart, ArrowLeft, CheckCircle, MapPin, Package, ShoppingBag, Utensils } from 'lucide-react-native';
 import { offer } from '../../services/cart';
 import { ProductPhoto } from '../../components/ProductPhoto';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -11,6 +12,35 @@ import { ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View, useWin
 import { useCart } from '../../context/CartContext';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+// Keep the whole product in frame. Blend only the rim of the actual photograph
+// into the white sheet, including when a wide plate replaces a square jar.
+function DetailPhoto({uri, label, height}: {uri: string; label: string; height: number}) {
+  const [width, setWidth] = useState(0);
+  const [ratio, setRatio] = useState(0);
+  const photoWidth = Math.min(width, height * ratio);
+  const photoHeight = ratio ? photoWidth / ratio : 0;
+  const clear = 'rgba(255,255,255,0)';
+  const fade = ['#fff', clear, clear, '#fff'] as const;
+  return (
+    <View onLayout={e => setWidth(e.nativeEvent.layout.width)}
+      style={{height, marginHorizontal:-20, backgroundColor:'#fff', alignItems:'center', justifyContent:'center'}}>
+      <ProductPhoto uri={uri} transition={180} contentFit="contain" accessibilityLabel={label}
+        onLoad={({source}) => {
+          if (source.width && source.height) setRatio(source.width / source.height);
+        }}
+        style={StyleSheet.absoluteFill}/>
+      {photoWidth > 0 && (
+        <View pointerEvents="none" style={{width:photoWidth, height:photoHeight}}>
+          <LinearGradient colors={fade} locations={[0,0.05,0.95,1]}
+            start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
+          <LinearGradient colors={fade} locations={[0,0.045,0.955,1]}
+            start={{x:0,y:0}} end={{x:0,y:1}} style={StyleSheet.absoluteFill}/>
+        </View>
+      )}
+    </View>
+  );
+}
 
 export default function ProductDetail() {
   const params = useLocalSearchParams();
@@ -64,9 +94,8 @@ export default function ProductDetail() {
           <Heart color="#164635" fill={fav.ids.includes(id)?'#164635':'transparent'}/></TouchableOpacity>}
       </View>
       <ScrollView style={{flex:1}} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <ProductPhoto uri={currentImage} contentFit="contain" transition={180}
-          accessibilityLabel={product?.name || 'Ürün fotoğrafı'}
-          style={{width:'100%', height: Math.min(310, height * 0.29)}} />
+        <DetailPhoto key={currentImage} uri={currentImage} label={product?.name || 'Ürün fotoğrafı'}
+          height={Math.min(390, height * 0.39)}/>
         {canSwitch && (
           <View style={styles.switcher}>
             {[false,true].map(plate => {
